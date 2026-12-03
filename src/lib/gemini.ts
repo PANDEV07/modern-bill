@@ -4,7 +4,40 @@ import type {
   ScannedReceiptResult,
 } from "@/lib/types";
 
-const MODEL_NAME = "gemini-2.5-flash";
+const DEFAULT_MODELS = [
+  process.env.GEMINI_MODEL?.trim(),
+  "gemini-3.5-flash-lite",
+  "gemini-3.5-flash",
+  "gemini-2.5-flash",
+].filter((m, idx, arr): m is string => Boolean(m) && arr.indexOf(m) === idx);
+
+async function generateWithFallback(
+  ai: GoogleGenAI,
+  params: Omit<Parameters<GoogleGenAI["models"]["generateContent"]>[0], "model">
+) {
+  let lastError: unknown;
+  for (const model of DEFAULT_MODELS) {
+    try {
+      return await ai.models.generateContent({
+        ...params,
+        model,
+      });
+    } catch (err) {
+      lastError = err;
+      const msg = err instanceof Error ? err.message : String(err);
+      const isModelNotFound =
+        msg.includes("404") ||
+        msg.includes("NOT_FOUND") ||
+        msg.includes("no longer available");
+      if (!isModelNotFound) {
+        throw err;
+      }
+    }
+  }
+  throw lastError instanceof Error
+    ? lastError
+    : new Error("Model Gemini tidak tersedia.");
+}
 
 export function isGeminiConfigured(): boolean {
   const key = process.env.GEMINI_API_KEY;
@@ -44,8 +77,7 @@ Aturan penting:
 6. total: Total akhir (Grand Total) pada struk dalam angka murni.
 7. Perhatikan format angka Indonesia (titik sebagai pemisah ribuan, misal 45.000 = 45000, bukan 45).`;
 
-  const response = await ai.models.generateContent({
-    model: MODEL_NAME,
+  const response = await generateWithFallback(ai, {
     contents: [
       {
         role: "user",
@@ -196,8 +228,7 @@ Aturan output:
 - notes berisi tips singkat & praktis (1 kalimat dalam Bahasa Indonesia, misal rekomendasi menu, waktu terbaik berkunjung, atau estimasi jarak).
 - Masukkan semua tempat dari daftar incaran user, dan boleh tambahkan rekomendasi makan siang/malam atau kafe terdekat jika masih ada slot kosong agar jadwal terasa lengkap.`;
 
-  const response = await ai.models.generateContent({
-    model: MODEL_NAME,
+  const response = await generateWithFallback(ai, {
     contents: prompt,
     config: {
       responseMimeType: "application/json",
