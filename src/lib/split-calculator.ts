@@ -422,39 +422,39 @@ export function buildWhatsAppSummary(params: {
   const dateLabel = formatDateRange(trip.start_date, trip.end_date);
 
   const lines: string[] = [
-    `🧾 *SPLIT BILL — ${tripTitle}*`,
-    `📍 ${destination} • ${dateLabel}`,
-    `━━━━━━━━━━━━━━━━━━`,
-    `💰 Total: *${formatIDR(totalGroupSpending)}* _(${regularExpenseCount} struk)_`,
+    `*Patungan ${tripTitle}*`,
+    `${destination}, ${dateLabel}`,
     ``,
-    `✨ *Jatah per Orang*`,
+    `Total: ${formatIDR(totalGroupSpending)} (${regularExpenseCount} struk)`,
+    ``,
+    `*Rincian:*`,
   ];
 
   for (const b of balances) {
     const name = toNiceCase(b.displayName);
     const paidNote =
-      b.totalPaid > 0 ? ` _(nalangin ${formatIDR(b.totalPaid)})_` : "";
-    lines.push(`• *${name}* — ${formatIDR(b.totalShare)}${paidNote}`);
+      b.totalPaid > 0 ? ` (talangin ${formatIDR(b.totalPaid)})` : "";
+    lines.push(`- ${name}: ${formatIDR(b.totalShare)}${paidNote}`);
   }
 
   lines.push(``);
   if (transfers.length === 0) {
-    lines.push(`✅ *Semua udah lunas, beres!*`);
+    lines.push(`Semua sudah lunas.`);
   } else {
-    lines.push(`💸 *Yang Perlu Transfer*`);
+    lines.push(`*Transfer:*`);
     transfers.forEach((t) => {
       lines.push(
-        `👉 *${toNiceCase(t.fromName)}* ➔ *${toNiceCase(t.toName)}* : *${formatIDR(t.amount)}*`
+        `- ${toNiceCase(t.fromName)} ke ${toNiceCase(t.toName)}: *${formatIDR(t.amount)}*`
       );
       if (t.toPaymentInfo.trim()) {
-        lines.push(`   💳 ${t.toPaymentInfo.trim()}`);
+        lines.push(`  ${t.toPaymentInfo.trim()}`);
       }
     });
   }
 
   if (tripUrl) {
     lines.push(``);
-    lines.push(`🔎 Detail struk & jadwal:`);
+    lines.push(`Detail struk & jadwal:`);
     lines.push(tripUrl);
   }
 
