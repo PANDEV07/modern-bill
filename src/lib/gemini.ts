@@ -62,20 +62,13 @@ export async function parseReceiptWithGemini(
 ): Promise<ScannedReceiptResult> {
   const ai = getGeminiClient();
 
-  const prompt = `Kamu adalah asisten akuntansi & OCR struk belanja/restoran yang sangat teliti.
-Ekstrak semua informasi dari foto struk ini ke dalam format JSON terstruktur.
-
-Aturan penting:
-1. merchant_name: Nama restoran/toko/kafe yang tertera di struk (jika tidak terbaca, tulis "Struk Belanja").
-2. items: Daftar setiap menu/barang yang dibeli (JANGAN masukkan baris subtotal, diskon/voucher, tax, PB1, PPN, service charge, atau grand total ke dalam items).
-   - name: Nama item/menu.
-   - qty: Jumlah item (angka positif, default 1 jika tidak tertulis).
-   - price: HARGA SATUAN (unit price) dalam angka murni tanpa titik/koma pemisah ribuan (contoh: jika struk menulis "2x Nasi Goreng 70.000", maka qty = 2 dan price = 35000).
-3. discount: Total potongan diskon / voucher / promo dalam angka POSITIF (misal struk tertulis "-25.000", isi 25000; isi 0 jika tidak ada diskon).
-4. tax: Total pajak (PPN / PB1 / Tax / VAT) dalam angka murni (0 jika tidak ada).
-5. service_charge: Total service charge / biaya layanan / tip dalam angka murni (0 jika tidak ada).
-6. total: Total akhir (Grand Total) pada struk dalam angka murni.
-7. Perhatikan format angka Indonesia (titik sebagai pemisah ribuan, misal 45.000 = 45000, bukan 45).`;
+  const prompt = `Ekstrak struk ini ke JSON:
+- merchant_name: nama tempat (default "Struk Belanja")
+- items: hanya menu/barang (abaikan subtotal/diskon/pajak/service/total). price = HARGA SATUAN angka murni (misal "2x Kopi 50.000" => qty:2, price:25000). Titik ribuan ID: 45.000 = 45000.
+- discount: total diskon/voucher angka POSITIF (0 jika tidak ada)
+- tax: total PPN/PB1/Tax (0 jika tidak ada)
+- service_charge: biaya layanan/tip (0 jika tidak ada)
+- total: grand total akhir`;
 
   const response = await generateWithFallback(ai, {
     contents: [

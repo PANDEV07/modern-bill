@@ -88,6 +88,7 @@ export interface ScannedReceiptResult {
   service_charge: number;
   total: number;
   receipt_url?: string | null;
+  from_cache?: boolean;
 }
 
 export interface GeneratedItineraryEntry {

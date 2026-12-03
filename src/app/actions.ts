@@ -3,6 +3,14 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import {
+  checkAiRateLimit,
+  formatFriendlyAiError,
+  getCachedReceiptScan,
+  hashBufferSha256,
+  recordAiUsage,
+  saveCachedReceiptScan,
+} from "@/lib/ai-guard";
+import {
   generateItineraryWithGemini,
   isGeminiConfigured,
   parseReceiptWithGemini,
@@ -140,12 +148,34 @@ export async function scanReceiptAction(
     const arrayBuffer = await file.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
 
+    // 1. Deduplikasi via SHA-256: jika foto sama persis sudah pernah di-scan, 0 token AI & bebas rate limit!
+    const imageHash = hashBufferSha256(buffer);
+    const cached = await getCachedReceiptScan(imageHash);
+    if (cached) {
+      return {
+        ok: true,
+        data: {
+          ...cached,
+          from_cache: true,
+        },
+      };
+    }
+
     if (!isGeminiConfigured()) {
       return {
         ok: false,
         error:
-          "GEMINI_API_KEY belum dikonfigurasi di .env.local. Anda tetap bisa klik 'Gunakan Contoh Struk' untuk mencoba fitur split-bill, atau isi GEMINI_API_KEY untuk scan AI sungguhan.",
+          "GEMINI_API_KEY belum dikonfigurasi di .env.local. Anda tetap bisa klik 'Input Manual' atau 'Coba Contoh Struk'.",
       };
+    }
+
+    // 2. Rate limiting per IP & per Trip
+    const gate = await checkAiRateLimit({
+      tripId,
+      actionType: "receipt_scan",
+    });
+    if (!gate.allowed) {
+      return { ok: false, error: gate.reason };
     }
 
     const [scanned, receiptUrl] = await Promise.all([
@@ -160,20 +190,30 @@ export async function scanReceiptAction(
         : Promise.resolve(null),
     ]);
 
+    const result: ScannedReceiptResult = {
+      ...scanned,
+      receipt_url: receiptUrl,
+      from_cache: false,
+    };
+
+    // Simpan ke cache & catat pemakaian AI secara paralel
+    await Promise.all([
+      saveCachedReceiptScan({ imageHash, result: scanned, receiptUrl }),
+      recordAiUsage({
+        tripId,
+        ipHash: gate.ipHash,
+        actionType: "receipt_scan",
+      }),
+    ]);
+
     return {
       ok: true,
-      data: {
-        ...scanned,
-        receipt_url: receiptUrl,
-      },
+      data: result,
     };
   } catch (err) {
     return {
       ok: false,
-      error:
-        err instanceof Error
-          ? err.message
-          : "Gagal memproses foto struk dengan AI.",
+      error: formatFriendlyAiError(err),
     };
   }
 }
@@ -345,6 +385,7 @@ export async function markTransferSettledAction(input: {
 }
 
 export async function generateSmartItineraryAction(input: {
+  tripId?: string;
   destination: string;
   dayCount: number;
   startDate: string;
@@ -367,15 +408,26 @@ export async function generateSmartItineraryAction(input: {
       };
     }
 
+    const gate = await checkAiRateLimit({
+      tripId: input.tripId,
+      actionType: "itinerary_gen",
+    });
+    if (!gate.allowed) {
+      return { ok: false, error: gate.reason };
+    }
+
     const entries = await generateItineraryWithGemini(input);
+    await recordAiUsage({
+      tripId: input.tripId,
+      ipHash: gate.ipHash,
+      actionType: "itinerary_gen",
+    });
+
     return { ok: true, data: entries };
   } catch (err) {
     return {
       ok: false,
-      error:
-        err instanceof Error
-          ? err.message
-          : "Gagal menyusun itinerary dengan AI.",
+      error: formatFriendlyAiError(err),
     };
   }
 }

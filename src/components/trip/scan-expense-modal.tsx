@@ -84,6 +84,7 @@ export function ScanExpenseModal({
   const [step, setStep] = useState<"upload" | "confirm">("upload");
   const [isScanning, setIsScanning] = useState(false);
   const [scanStatusText, setScanStatusText] = useState("");
+  const [scanErrorMessage, setScanErrorMessage] = useState<string | null>(null);
   const [isSaving, startSaveTransition] = useTransition();
 
   // Expense form state
@@ -149,6 +150,7 @@ export function ScanExpenseModal({
       setStep("upload");
       setIsScanning(false);
       setScanStatusText("");
+      setScanErrorMessage(null);
       setTitle("");
       setPaidByMemberId(members[0]?.id ?? "");
       setSplitMode("by_item");
@@ -169,6 +171,7 @@ export function ScanExpenseModal({
 
     const previewUrl = URL.createObjectURL(file);
     setLocalPreview(previewUrl);
+    setScanErrorMessage(null);
     setIsScanning(true);
     setScanStatusText("Mengompres foto struk agar proses scan lebih cepat...");
 
@@ -191,7 +194,9 @@ export function ScanExpenseModal({
       const res = await scanReceiptAction(formData);
 
       if (!res.ok || !res.data) {
-        toast.error(res.error ?? "Gagal membaca struk dengan AI.");
+        const msg = res.error ?? "Gagal membaca struk dengan AI.";
+        setScanErrorMessage(msg);
+        toast.error(msg);
         setIsScanning(false);
         return;
       }
@@ -229,10 +234,17 @@ export function ScanExpenseModal({
         setItems([]);
       }
 
-      toast.success("Struk berhasil dibaca AI! Tinggal pilih siapa pesan apa.");
+      toast.success(
+        data.from_cache
+          ? "Struk ini sudah pernah dibaca — hasil dimuat instan (0 kuota AI)!"
+          : "Struk berhasil dibaca AI! Tinggal pilih siapa pesan apa."
+      );
       setStep("confirm");
     } catch {
-      toast.error("Terjadi kesalahan saat mengunggah foto struk.");
+      const msg =
+        "Gagal mengirim foto struk. Cek koneksi internet atau lanjut pakai Input Manual.";
+      setScanErrorMessage(msg);
+      toast.error(msg);
     } finally {
       setIsScanning(false);
       setScanStatusText("");
@@ -566,6 +578,25 @@ export function ScanExpenseModal({
                     </div>
                   </button>
                 </div>
+
+                {scanErrorMessage && (
+                  <div className="space-y-2.5 rounded-2xl border border-rose-200 bg-rose-50/80 p-3.5 text-xs text-rose-900">
+                    <div className="flex items-start gap-2">
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                      <p className="leading-relaxed">{scanErrorMessage}</p>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={handleStartManual}
+                      className="w-full border-rose-200 bg-white text-rose-700 hover:bg-rose-50"
+                    >
+                      <PencilLine className="h-3.5 w-3.5" />
+                      Lanjut Catat Manual (Tanpa Kuota AI)
+                    </Button>
+                  </div>
+                )}
 
                 {!geminiConfigured && (
                   <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">

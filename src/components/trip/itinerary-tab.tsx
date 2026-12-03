@@ -107,6 +107,7 @@ export function ItineraryTab({
 
     startGenerateTransition(async () => {
       const res = await generateSmartItineraryAction({
+        tripId: trip.id,
         destination: trip.destination,
         dayCount,
         startDate: trip.start_date,

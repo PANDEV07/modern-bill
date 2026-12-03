@@ -1,6 +1,7 @@
 /**
- * Kompres foto struk di browser menggunakan Canvas sebelum dikirim ke Gemini AI & Vercel Blob.
- * Foto 4-8 MB dari kamera HP umumnya turun ke ~180-350 KB dengan teks tetap tajam untuk OCR.
+ * Kompres & optimasi foto struk di browser (grayscale kontras ringan, max 1280px, JPEG 0.78)
+ * sebelum dikirim ke Gemini AI & Vercel Blob.
+ * Ukuran foto HP 4-8 MB turun ke ~100-220 KB dengan teks struk tetap tajam & hemat token.
  */
 export interface CompressedImageResult {
   file: File;
@@ -9,16 +10,15 @@ export interface CompressedImageResult {
   wasCompressed: boolean;
 }
 
-const MAX_DIMENSION = 1600;
-const TARGET_SKIP_BYTES = 280 * 1024; // 280 KB
-const JPEG_QUALITY = 0.82;
+const MAX_DIMENSION = 1280;
+const TARGET_SKIP_BYTES = 180 * 1024; // 180 KB
+const JPEG_QUALITY = 0.78;
 
 export async function compressReceiptImage(
   file: File
 ): Promise<CompressedImageResult> {
   const originalSize = file.size;
 
-  // Skip if already lightweight JPEG/WEBP
   if (
     originalSize <= TARGET_SKIP_BYTES &&
     (file.type === "image/jpeg" || file.type === "image/webp")
@@ -62,9 +62,12 @@ export async function compressReceiptImage(
       };
     }
 
-    // White background so transparent PNGs render cleanly as JPEG
+    // White background + light grayscale & contrast boost for sharp receipt OCR
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, width, height);
+    if ("filter" in ctx) {
+      ctx.filter = "grayscale(100%) contrast(115%)";
+    }
     ctx.drawImage(img, 0, 0, width, height);
 
     const blob = await new Promise<Blob | null>((resolve) =>
@@ -93,7 +96,6 @@ export async function compressReceiptImage(
       wasCompressed: true,
     };
   } catch {
-    // Graceful fallback if browser cannot decode format (e.g., HEIC on desktop)
     return {
       file,
       originalSize,
