@@ -1,0 +1,428 @@
+import {
+  SETTLEMENT_MARKER,
+  type DraftExpenseItem,
+  type Expense,
+  type MemberBalance,
+  type MemberSplitBreakdown,
+  type SettlementTransfer,
+  type SplitMode,
+  type Trip,
+  type TripMember,
+} from "@/lib/types";
+import { formatDateRange, formatIDR } from "@/lib/utils";
+
+/**
+ * Largest-remainder rounding so integer Rupiah shares always sum to the exact target total.
+ */
+export function distributeWithRounding(
+  rawValues: { key: string; value: number }[],
+  targetTotal: number
+): Map<string, number> {
+  const result = new Map<string, number>();
+  const roundedTarget = Math.round(targetTotal);
+  if (rawValues.length === 0) return result;
+
+  const floors = rawValues.map((entry) => {
+    const safe = Math.max(0, entry.value);
+    const floored = Math.floor(safe);
+    return {
+      key: entry.key,
+      floored,
+      fraction: safe - floored,
+    };
+  });
+
+  const floorSum = floors.reduce((acc, item) => acc + item.floored, 0);
+  let remainder = roundedTarget - floorSum;
+
+  // Sort by highest fractional part descending for deterministic fair rounding
+  const sorted = [...floors].sort((a, b) => b.fraction - a.fraction);
+
+  for (const item of floors) {
+    result.set(item.key, item.floored);
+  }
+
+  let idx = 0;
+  while (remainder > 0 && idx < sorted.length) {
+    const key = sorted[idx].key;
+    result.set(key, (result.get(key) ?? 0) + 1);
+    remainder -= 1;
+    idx += 1;
+  }
+
+  // Handle negative remainder (e.g. slight overshoot) safely
+  let backIdx = sorted.length - 1;
+  while (remainder < 0 && backIdx >= 0) {
+    const key = sorted[backIdx].key;
+    const current = result.get(key) ?? 0;
+    if (current > 0) {
+      result.set(key, current - 1);
+      remainder += 1;
+    }
+    backIdx -= 1;
+  }
+
+  return result;
+}
+
+export interface CalculateSplitInput {
+  mode: SplitMode;
+  members: TripMember[];
+  items: DraftExpenseItem[];
+  equalMemberIds: string[];
+  manualSubtotal?: number;
+  taxAmount: number;
+  serviceAmount: number;
+}
+
+export interface CalculateSplitOutput {
+  subtotal: number;
+  taxAmount: number;
+  serviceAmount: number;
+  grandTotal: number;
+  unassignedItemsCount: number;
+  breakdowns: MemberSplitBreakdown[];
+}
+
+export function calculateExpenseSplits(
+  input: CalculateSplitInput
+): CalculateSplitOutput {
+  const taxAmount = Math.max(0, Number(input.taxAmount) || 0);
+  const serviceAmount = Math.max(0, Number(input.serviceAmount) || 0);
+
+  if (input.mode === "equal") {
+    const activeMemberIds =
+      input.equalMemberIds.length > 0
+        ? input.equalMemberIds
+        : input.members.map((m) => m.id);
+    const activeMembers = input.members.filter((m) =>
+      activeMemberIds.includes(m.id)
+    );
+
+    const itemsSum = input.items.reduce(
+      (sum, item) => sum + Math.max(0, item.quantity) * Math.max(0, item.unit_price),
+      0
+    );
+    const subtotal =
+      itemsSum > 0 ? itemsSum : Math.max(0, Number(input.manualSubtotal) || 0);
+    const grandTotal = subtotal + taxAmount + serviceAmount;
+
+    if (activeMembers.length === 0) {
+      return {
+        subtotal,
+        taxAmount,
+        serviceAmount,
+        grandTotal,
+        unassignedItemsCount: 0,
+        breakdowns: [],
+      };
+    }
+
+    const perSubtotal = subtotal / activeMembers.length;
+    const perTax = taxAmount / activeMembers.length;
+    const perService = serviceAmount / activeMembers.length;
+    const perTotal = grandTotal / activeMembers.length;
+
+    const roundedTotals = distributeWithRounding(
+      activeMembers.map((m) => ({ key: m.id, value: perTotal })),
+      grandTotal
+    );
+
+    const breakdowns: MemberSplitBreakdown[] = activeMembers.map((m) => ({
+      memberId: m.id,
+      displayName: m.display_name,
+      itemsSubtotal: Math.round(perSubtotal),
+      taxShare: Math.round(perTax),
+      serviceShare: Math.round(perService),
+      totalOwed: roundedTotals.get(m.id) ?? 0,
+    }));
+
+    return {
+      subtotal: Math.round(subtotal),
+      taxAmount: Math.round(taxAmount),
+      serviceAmount: Math.round(serviceAmount),
+      grandTotal: Math.round(grandTotal),
+      unassignedItemsCount: 0,
+      breakdowns,
+    };
+  }
+
+  // Mode: by_item (proporsional pajak & service berdasarkan subtotal pesanan tiap orang)
+  const rawItemTotals = new Map<string, number>();
+  for (const m of input.members) {
+    rawItemTotals.set(m.id, 0);
+  }
+
+  let totalItemsSubtotal = 0;
+  let assignedSubtotal = 0;
+  let unassignedItemsCount = 0;
+
+  for (const item of input.items) {
+    const lineTotal = Math.max(0, item.quantity) * Math.max(0, item.unit_price);
+    totalItemsSubtotal += lineTotal;
+
+    const validAssignees = item.assigned_member_ids.filter((id) =>
+      rawItemTotals.has(id)
+    );
+    if (validAssignees.length === 0) {
+      if (lineTotal > 0 || item.item_name.trim().length > 0) {
+        unassignedItemsCount += 1;
+      }
+      continue;
+    }
+
+    assignedSubtotal += lineTotal;
+    const sharePerPerson = lineTotal / validAssignees.length;
+    for (const memberId of validAssignees) {
+      rawItemTotals.set(
+        memberId,
+        (rawItemTotals.get(memberId) ?? 0) + sharePerPerson
+      );
+    }
+  }
+
+  const grandTotal = totalItemsSubtotal + taxAmount + serviceAmount;
+  const activeMembers = input.members.filter(
+    (m) => (rawItemTotals.get(m.id) ?? 0) > 0
+  );
+
+  if (activeMembers.length === 0 || assignedSubtotal <= 0) {
+    return {
+      subtotal: Math.round(totalItemsSubtotal),
+      taxAmount: Math.round(taxAmount),
+      serviceAmount: Math.round(serviceAmount),
+      grandTotal: Math.round(grandTotal),
+      unassignedItemsCount,
+      breakdowns: [],
+    };
+  }
+
+  // Distribute tax & service proportionally to each member's assigned item subtotal
+  const rawTotals = activeMembers.map((m) => {
+    const memberSub = rawItemTotals.get(m.id) ?? 0;
+    const ratio = memberSub / assignedSubtotal;
+    const taxShare = ratio * taxAmount;
+    const serviceShare = ratio * serviceAmount;
+    return {
+      member: m,
+      memberSub,
+      taxShare,
+      serviceShare,
+      rawTotal: memberSub + taxShare + serviceShare,
+    };
+  });
+
+  const targetAssignedTotal = assignedSubtotal + taxAmount + serviceAmount;
+  const roundedTotals = distributeWithRounding(
+    rawTotals.map((r) => ({ key: r.member.id, value: r.rawTotal })),
+    targetAssignedTotal
+  );
+
+  const breakdowns: MemberSplitBreakdown[] = rawTotals.map((r) => ({
+    memberId: r.member.id,
+    displayName: r.member.display_name,
+    itemsSubtotal: Math.round(r.memberSub),
+    taxShare: Math.round(r.taxShare),
+    serviceShare: Math.round(r.serviceShare),
+    totalOwed: roundedTotals.get(r.member.id) ?? 0,
+  }));
+
+  return {
+    subtotal: Math.round(totalItemsSubtotal),
+    taxAmount: Math.round(taxAmount),
+    serviceAmount: Math.round(serviceAmount),
+    grandTotal: Math.round(grandTotal),
+    unassignedItemsCount,
+    breakdowns,
+  };
+}
+
+/**
+ * Computes member totals, net outstanding balances, and minimal transfer instructions
+ * using greedy debt simplification.
+ */
+export function calculateBalancesAndSettlements(
+  members: TripMember[],
+  expenses: Expense[]
+): {
+  totalGroupSpending: number;
+  regularExpenseCount: number;
+  balances: MemberBalance[];
+  transfers: SettlementTransfer[];
+} {
+  const paidMap = new Map<string, number>();
+  const shareMap = new Map<string, number>();
+  const netMap = new Map<string, number>();
+  const nameMap = new Map<string, string>();
+
+  for (const m of members) {
+    paidMap.set(m.id, 0);
+    shareMap.set(m.id, 0);
+    netMap.set(m.id, 0);
+    nameMap.set(m.id, m.display_name);
+  }
+
+  let totalGroupSpending = 0;
+  let regularExpenseCount = 0;
+
+  for (const expense of expenses) {
+    const isSettlement = expense.receipt_url === SETTLEMENT_MARKER;
+    const amount = Number(expense.total_amount) || 0;
+
+    if (!isSettlement) {
+      totalGroupSpending += amount;
+      regularExpenseCount += 1;
+      paidMap.set(
+        expense.paid_by_member_id,
+        (paidMap.get(expense.paid_by_member_id) ?? 0) + amount
+      );
+    }
+
+    const splits = expense.splits ?? [];
+    for (const split of splits) {
+      const owed = Number(split.owed_amount) || 0;
+
+      if (!isSettlement) {
+        shareMap.set(split.member_id, (shareMap.get(split.member_id) ?? 0) + owed);
+      }
+
+      if (!split.is_settled && split.member_id !== expense.paid_by_member_id) {
+        netMap.set(
+          expense.paid_by_member_id,
+          (netMap.get(expense.paid_by_member_id) ?? 0) + owed
+        );
+        netMap.set(split.member_id, (netMap.get(split.member_id) ?? 0) - owed);
+      }
+    }
+  }
+
+  const balances: MemberBalance[] = members.map((m) => ({
+    memberId: m.id,
+    displayName: m.display_name,
+    totalPaid: Math.round(paidMap.get(m.id) ?? 0),
+    totalShare: Math.round(shareMap.get(m.id) ?? 0),
+    netBalance: Math.round(netMap.get(m.id) ?? 0),
+  }));
+
+  const transfers = simplifyDebtsGreedy(balances);
+
+  return {
+    totalGroupSpending: Math.round(totalGroupSpending),
+    regularExpenseCount,
+    balances,
+    transfers,
+  };
+}
+
+/**
+ * Greedy Debt Simplification: matches largest debtor with largest creditor iteratively
+ * to minimize the number of bank transfers required.
+ */
+export function simplifyDebtsGreedy(
+  balances: MemberBalance[]
+): SettlementTransfer[] {
+  const debtors = balances
+    .filter((b) => b.netBalance < -1)
+    .map((b) => ({
+      memberId: b.memberId,
+      name: b.displayName,
+      amount: Math.abs(Math.round(b.netBalance)),
+    }))
+    .sort((a, b) => b.amount - a.amount);
+
+  const creditors = balances
+    .filter((b) => b.netBalance > 1)
+    .map((b) => ({
+      memberId: b.memberId,
+      name: b.displayName,
+      amount: Math.round(b.netBalance),
+    }))
+    .sort((a, b) => b.amount - a.amount);
+
+  const transfers: SettlementTransfer[] = [];
+  let i = 0;
+  let j = 0;
+
+  while (i < debtors.length && j < creditors.length) {
+    const debtor = debtors[i];
+    const creditor = creditors[j];
+    const settledAmount = Math.min(debtor.amount, creditor.amount);
+
+    if (settledAmount >= 1) {
+      transfers.push({
+        fromMemberId: debtor.memberId,
+        fromName: debtor.name,
+        toMemberId: creditor.memberId,
+        toName: creditor.name,
+        amount: settledAmount,
+      });
+    }
+
+    debtor.amount -= settledAmount;
+    creditor.amount -= settledAmount;
+
+    if (debtor.amount <= 1) i += 1;
+    if (creditor.amount <= 1) j += 1;
+  }
+
+  return transfers;
+}
+
+export function buildWhatsAppSummary(params: {
+  trip: Trip;
+  totalGroupSpending: number;
+  regularExpenseCount: number;
+  balances: MemberBalance[];
+  transfers: SettlementTransfer[];
+  tripUrl: string;
+}): string {
+  const {
+    trip,
+    totalGroupSpending,
+    regularExpenseCount,
+    balances,
+    transfers,
+    tripUrl,
+  } = params;
+
+  const lines: string[] = [
+    `✈️ *Ringkasan Patungan: ${trip.title}*`,
+    `📍 ${trip.destination} (${formatDateRange(trip.start_date, trip.end_date)})`,
+    ``,
+    `💰 *Total Pengeluaran Grup:* ${formatIDR(totalGroupSpending)} (${regularExpenseCount} transaksi)`,
+    ``,
+    `👥 *Ringkasan per Orang:*`,
+  ];
+
+  for (const b of balances) {
+    const status =
+      b.netBalance > 1
+        ? `terima ${formatIDR(b.netBalance)}`
+        : b.netBalance < -1
+          ? `bayar ${formatIDR(Math.abs(b.netBalance))}`
+          : `lunas ✅`;
+    lines.push(
+      `• ${b.displayName}: keluar ${formatIDR(b.totalPaid)} | porsi ${formatIDR(b.totalShare)} (${status})`
+    );
+  }
+
+  lines.push(``);
+  if (transfers.length === 0) {
+    lines.push(`🎉 *Semua patungan sudah lunas!*`);
+  } else {
+    lines.push(`💸 *Instruksi Transfer Paling Ringkas:*`);
+    transfers.forEach((t, index) => {
+      lines.push(
+        `${index + 1}. *${t.fromName}* transfer *${formatIDR(t.amount)}* ke *${t.toName}*`
+      );
+    });
+  }
+
+  if (tripUrl) {
+    lines.push(``);
+    lines.push(`🔗 Cek detail struk & jadwal di sini:`);
+    lines.push(tripUrl);
+  }
+
+  return lines.join("\n");
+}
