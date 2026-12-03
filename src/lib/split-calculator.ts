@@ -19,7 +19,7 @@ export function distributeWithRounding(
   targetTotal: number
 ): Map<string, number> {
   const result = new Map<string, number>();
-  const roundedTarget = Math.round(targetTotal);
+  const roundedTarget = Math.max(0, Math.round(targetTotal));
   if (rawValues.length === 0) return result;
 
   const floors = rawValues.map((entry) => {
@@ -35,7 +35,6 @@ export function distributeWithRounding(
   const floorSum = floors.reduce((acc, item) => acc + item.floored, 0);
   let remainder = roundedTarget - floorSum;
 
-  // Sort by highest fractional part descending for deterministic fair rounding
   const sorted = [...floors].sort((a, b) => b.fraction - a.fraction);
 
   for (const item of floors) {
@@ -50,7 +49,6 @@ export function distributeWithRounding(
     idx += 1;
   }
 
-  // Handle negative remainder (e.g. slight overshoot) safely
   let backIdx = sorted.length - 1;
   while (remainder < 0 && backIdx >= 0) {
     const key = sorted[backIdx].key;
@@ -71,12 +69,14 @@ export interface CalculateSplitInput {
   items: DraftExpenseItem[];
   equalMemberIds: string[];
   manualSubtotal?: number;
+  discountAmount?: number;
   taxAmount: number;
   serviceAmount: number;
 }
 
 export interface CalculateSplitOutput {
   subtotal: number;
+  discountAmount: number;
   taxAmount: number;
   serviceAmount: number;
   grandTotal: number;
@@ -87,6 +87,7 @@ export interface CalculateSplitOutput {
 export function calculateExpenseSplits(
   input: CalculateSplitInput
 ): CalculateSplitOutput {
+  const discountAmount = Math.max(0, Number(input.discountAmount) || 0);
   const taxAmount = Math.max(0, Number(input.taxAmount) || 0);
   const serviceAmount = Math.max(0, Number(input.serviceAmount) || 0);
 
@@ -100,25 +101,32 @@ export function calculateExpenseSplits(
     );
 
     const itemsSum = input.items.reduce(
-      (sum, item) => sum + Math.max(0, item.quantity) * Math.max(0, item.unit_price),
+      (sum, item) =>
+        sum + Math.max(0, item.quantity) * Math.max(0, item.unit_price),
       0
     );
     const subtotal =
       itemsSum > 0 ? itemsSum : Math.max(0, Number(input.manualSubtotal) || 0);
-    const grandTotal = subtotal + taxAmount + serviceAmount;
+    const effectiveDiscount = Math.min(discountAmount, subtotal);
+    const grandTotal = Math.max(
+      0,
+      subtotal - effectiveDiscount + taxAmount + serviceAmount
+    );
 
     if (activeMembers.length === 0) {
       return {
-        subtotal,
-        taxAmount,
-        serviceAmount,
-        grandTotal,
+        subtotal: Math.round(subtotal),
+        discountAmount: Math.round(effectiveDiscount),
+        taxAmount: Math.round(taxAmount),
+        serviceAmount: Math.round(serviceAmount),
+        grandTotal: Math.round(grandTotal),
         unassignedItemsCount: 0,
         breakdowns: [],
       };
     }
 
     const perSubtotal = subtotal / activeMembers.length;
+    const perDiscount = effectiveDiscount / activeMembers.length;
     const perTax = taxAmount / activeMembers.length;
     const perService = serviceAmount / activeMembers.length;
     const perTotal = grandTotal / activeMembers.length;
@@ -132,6 +140,7 @@ export function calculateExpenseSplits(
       memberId: m.id,
       displayName: m.display_name,
       itemsSubtotal: Math.round(perSubtotal),
+      discountShare: Math.round(perDiscount),
       taxShare: Math.round(perTax),
       serviceShare: Math.round(perService),
       totalOwed: roundedTotals.get(m.id) ?? 0,
@@ -139,6 +148,7 @@ export function calculateExpenseSplits(
 
     return {
       subtotal: Math.round(subtotal),
+      discountAmount: Math.round(effectiveDiscount),
       taxAmount: Math.round(taxAmount),
       serviceAmount: Math.round(serviceAmount),
       grandTotal: Math.round(grandTotal),
@@ -147,7 +157,7 @@ export function calculateExpenseSplits(
     };
   }
 
-  // Mode: by_item (proporsional pajak & service berdasarkan subtotal pesanan tiap orang)
+  // Mode: by_item (proporsional diskon, pajak & service berdasarkan subtotal pesanan tiap orang)
   const rawItemTotals = new Map<string, number>();
   for (const m of input.members) {
     rawItemTotals.set(m.id, 0);
@@ -181,7 +191,12 @@ export function calculateExpenseSplits(
     }
   }
 
-  const grandTotal = totalItemsSubtotal + taxAmount + serviceAmount;
+  const effectiveDiscount = Math.min(discountAmount, totalItemsSubtotal);
+  const grandTotal = Math.max(
+    0,
+    totalItemsSubtotal - effectiveDiscount + taxAmount + serviceAmount
+  );
+
   const activeMembers = input.members.filter(
     (m) => (rawItemTotals.get(m.id) ?? 0) > 0
   );
@@ -189,6 +204,7 @@ export function calculateExpenseSplits(
   if (activeMembers.length === 0 || assignedSubtotal <= 0) {
     return {
       subtotal: Math.round(totalItemsSubtotal),
+      discountAmount: Math.round(effectiveDiscount),
       taxAmount: Math.round(taxAmount),
       serviceAmount: Math.round(serviceAmount),
       grandTotal: Math.round(grandTotal),
@@ -197,22 +213,28 @@ export function calculateExpenseSplits(
     };
   }
 
-  // Distribute tax & service proportionally to each member's assigned item subtotal
+  const assignedDiscount = Math.min(effectiveDiscount, assignedSubtotal);
+
   const rawTotals = activeMembers.map((m) => {
     const memberSub = rawItemTotals.get(m.id) ?? 0;
     const ratio = memberSub / assignedSubtotal;
+    const discountShare = ratio * assignedDiscount;
     const taxShare = ratio * taxAmount;
     const serviceShare = ratio * serviceAmount;
     return {
       member: m,
       memberSub,
+      discountShare,
       taxShare,
       serviceShare,
-      rawTotal: memberSub + taxShare + serviceShare,
+      rawTotal: Math.max(0, memberSub - discountShare + taxShare + serviceShare),
     };
   });
 
-  const targetAssignedTotal = assignedSubtotal + taxAmount + serviceAmount;
+  const targetAssignedTotal = Math.max(
+    0,
+    assignedSubtotal - assignedDiscount + taxAmount + serviceAmount
+  );
   const roundedTotals = distributeWithRounding(
     rawTotals.map((r) => ({ key: r.member.id, value: r.rawTotal })),
     targetAssignedTotal
@@ -222,6 +244,7 @@ export function calculateExpenseSplits(
     memberId: r.member.id,
     displayName: r.member.display_name,
     itemsSubtotal: Math.round(r.memberSub),
+    discountShare: Math.round(r.discountShare),
     taxShare: Math.round(r.taxShare),
     serviceShare: Math.round(r.serviceShare),
     totalOwed: roundedTotals.get(r.member.id) ?? 0,
@@ -229,6 +252,7 @@ export function calculateExpenseSplits(
 
   return {
     subtotal: Math.round(totalItemsSubtotal),
+    discountAmount: Math.round(effectiveDiscount),
     taxAmount: Math.round(taxAmount),
     serviceAmount: Math.round(serviceAmount),
     grandTotal: Math.round(grandTotal),
@@ -237,10 +261,6 @@ export function calculateExpenseSplits(
   };
 }
 
-/**
- * Computes member totals, net outstanding balances, and minimal transfer instructions
- * using greedy debt simplification.
- */
 export function calculateBalancesAndSettlements(
   members: TripMember[],
   expenses: Expense[]
@@ -253,13 +273,11 @@ export function calculateBalancesAndSettlements(
   const paidMap = new Map<string, number>();
   const shareMap = new Map<string, number>();
   const netMap = new Map<string, number>();
-  const nameMap = new Map<string, string>();
 
   for (const m of members) {
     paidMap.set(m.id, 0);
     shareMap.set(m.id, 0);
     netMap.set(m.id, 0);
-    nameMap.set(m.id, m.display_name);
   }
 
   let totalGroupSpending = 0;
@@ -299,6 +317,7 @@ export function calculateBalancesAndSettlements(
   const balances: MemberBalance[] = members.map((m) => ({
     memberId: m.id,
     displayName: m.display_name,
+    paymentInfo: m.payment_info ?? "",
     totalPaid: Math.round(paidMap.get(m.id) ?? 0),
     totalShare: Math.round(shareMap.get(m.id) ?? 0),
     netBalance: Math.round(netMap.get(m.id) ?? 0),
@@ -314,10 +333,6 @@ export function calculateBalancesAndSettlements(
   };
 }
 
-/**
- * Greedy Debt Simplification: matches largest debtor with largest creditor iteratively
- * to minimize the number of bank transfers required.
- */
 export function simplifyDebtsGreedy(
   balances: MemberBalance[]
 ): SettlementTransfer[] {
@@ -335,6 +350,7 @@ export function simplifyDebtsGreedy(
     .map((b) => ({
       memberId: b.memberId,
       name: b.displayName,
+      paymentInfo: b.paymentInfo ?? "",
       amount: Math.round(b.netBalance),
     }))
     .sort((a, b) => b.amount - a.amount);
@@ -354,6 +370,7 @@ export function simplifyDebtsGreedy(
         fromName: debtor.name,
         toMemberId: creditor.memberId,
         toName: creditor.name,
+        toPaymentInfo: creditor.paymentInfo,
         amount: settledAmount,
       });
     }
@@ -415,6 +432,9 @@ export function buildWhatsAppSummary(params: {
       lines.push(
         `${index + 1}. *${t.fromName}* transfer *${formatIDR(t.amount)}* ke *${t.toName}*`
       );
+      if (t.toPaymentInfo.trim()) {
+        lines.push(`   💳 ${t.toPaymentInfo.trim()}`);
+      }
     });
   }
 

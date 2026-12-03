@@ -16,6 +16,7 @@ export interface TripMember {
   id: string;
   trip_id: string;
   display_name: string;
+  payment_info: string;
   created_at: string;
 }
 
@@ -43,6 +44,7 @@ export interface Expense {
   paid_by_member_id: string;
   title: string;
   subtotal: number;
+  discount_amount: number;
   tax_amount: number;
   service_amount: number;
   total_amount: number;
@@ -75,12 +77,13 @@ export interface TripWorkspaceData {
 export interface ScannedReceiptItem {
   name: string;
   qty: number;
-  price: number; // unit price or line price normalized in prompt
+  price: number;
 }
 
 export interface ScannedReceiptResult {
   merchant_name: string;
   items: ScannedReceiptItem[];
+  discount: number;
   tax: number;
   service_charge: number;
   total: number;
@@ -108,6 +111,7 @@ export interface MemberSplitBreakdown {
   memberId: string;
   displayName: string;
   itemsSubtotal: number;
+  discountShare: number;
   taxShare: number;
   serviceShare: number;
   totalOwed: number;
@@ -116,9 +120,10 @@ export interface MemberSplitBreakdown {
 export interface MemberBalance {
   memberId: string;
   displayName: string;
+  paymentInfo: string;
   totalPaid: number;
   totalShare: number;
-  netBalance: number; // > 0 means should receive money; < 0 means owes money
+  netBalance: number;
 }
 
 export interface SettlementTransfer {
@@ -126,5 +131,6 @@ export interface SettlementTransfer {
   fromName: string;
   toMemberId: string;
   toName: string;
+  toPaymentInfo: string;
   amount: number;
 }

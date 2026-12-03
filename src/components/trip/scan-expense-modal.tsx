@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
@@ -12,12 +12,17 @@ import {
   Plus,
   ReceiptText,
   Sparkles,
+  Tag,
   Trash2,
   Users,
   Wand2,
 } from "lucide-react";
 import { toast } from "sonner";
-import { saveExpenseAction, scanReceiptAction } from "@/app/actions";
+import {
+  saveExpenseAction,
+  scanReceiptAction,
+  updateExpenseAction,
+} from "@/app/actions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -29,8 +34,18 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  compressReceiptImage,
+  formatFileSize,
+} from "@/lib/image-compress";
 import { calculateExpenseSplits } from "@/lib/split-calculator";
-import type { DraftExpenseItem, SplitMode, Trip, TripMember } from "@/lib/types";
+import type {
+  DraftExpenseItem,
+  Expense,
+  SplitMode,
+  Trip,
+  TripMember,
+} from "@/lib/types";
 import { cn, formatIDR, getInitials, getMemberColor } from "@/lib/utils";
 
 interface ScanExpenseModalProps {
@@ -39,6 +54,7 @@ interface ScanExpenseModalProps {
   trip: Trip;
   members: TripMember[];
   geminiConfigured: boolean;
+  editingExpense?: Expense | null;
 }
 
 function createEmptyItem(defaultMemberIds: string[] = []): DraftExpenseItem {
@@ -57,13 +73,17 @@ export function ScanExpenseModal({
   trip,
   members,
   geminiConfigured,
+  editingExpense = null,
 }: ScanExpenseModalProps) {
   const router = useRouter();
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const galleryInputRef = useRef<HTMLInputElement>(null);
 
+  const isEditing = Boolean(editingExpense);
+
   const [step, setStep] = useState<"upload" | "confirm">("upload");
   const [isScanning, setIsScanning] = useState(false);
+  const [scanStatusText, setScanStatusText] = useState("");
   const [isSaving, startSaveTransition] = useTransition();
 
   // Expense form state
@@ -75,37 +95,74 @@ export function ScanExpenseModal({
     members.map((m) => m.id)
   );
   const [manualSubtotal, setManualSubtotal] = useState<number>(0);
+  const [discountAmount, setDiscountAmount] = useState<number>(0);
   const [taxAmount, setTaxAmount] = useState<number>(0);
   const [serviceAmount, setServiceAmount] = useState<number>(0);
   const [receiptUrl, setReceiptUrl] = useState<string | null>(null);
   const [localPreview, setLocalPreview] = useState<string | null>(null);
   const [scannedByAI, setScannedByAI] = useState(false);
 
-  function resetModal() {
-    setStep("upload");
-    setIsScanning(false);
-    setTitle("");
-    setPaidByMemberId(members[0]?.id ?? "");
-    setSplitMode("by_item");
-    setItems([]);
-    setEqualMemberIds(members.map((m) => m.id));
-    setManualSubtotal(0);
-    setTaxAmount(0);
-    setServiceAmount(0);
-    setReceiptUrl(null);
-    setLocalPreview(null);
-    setScannedByAI(false);
-  }
+  // Sync form state whenever modal opens for create vs edit
+  useEffect(() => {
+    if (!open) return;
 
-  function handleOpenChange(nextOpen: boolean) {
-    if (!nextOpen) {
-      resetModal();
-    } else if (!paidByMemberId && members[0]) {
-      setPaidByMemberId(members[0].id);
+    if (editingExpense) {
+      setStep("confirm");
+      setIsScanning(false);
+      setScanStatusText("");
+      setTitle(editingExpense.title);
+      setPaidByMemberId(editingExpense.paid_by_member_id);
+      setSplitMode(editingExpense.split_mode);
+      setDiscountAmount(editingExpense.discount_amount || 0);
+      setTaxAmount(editingExpense.tax_amount || 0);
+      setServiceAmount(editingExpense.service_amount || 0);
+      setReceiptUrl(editingExpense.receipt_url);
+      setLocalPreview(editingExpense.receipt_url);
+      setScannedByAI(false);
+
+      const splitMemberIds = (editingExpense.splits ?? []).map(
+        (s) => s.member_id
+      );
+      setEqualMemberIds(
+        splitMemberIds.length > 0 ? splitMemberIds : members.map((m) => m.id)
+      );
+
+      if (editingExpense.items && editingExpense.items.length > 0) {
+        setItems(
+          editingExpense.items.map((it) => ({
+            id: it.id,
+            item_name: it.item_name,
+            quantity: it.quantity,
+            unit_price: it.unit_price,
+            assigned_member_ids:
+              it.assigned_member_ids && it.assigned_member_ids.length > 0
+                ? it.assigned_member_ids
+                : splitMemberIds,
+          }))
+        );
+        setManualSubtotal(0);
+      } else {
+        setItems([]);
+        setManualSubtotal(editingExpense.subtotal || 0);
+      }
+    } else {
+      setStep("upload");
+      setIsScanning(false);
+      setScanStatusText("");
+      setTitle("");
+      setPaidByMemberId(members[0]?.id ?? "");
+      setSplitMode("by_item");
+      setItems([]);
       setEqualMemberIds(members.map((m) => m.id));
+      setManualSubtotal(0);
+      setDiscountAmount(0);
+      setTaxAmount(0);
+      setServiceAmount(0);
+      setReceiptUrl(null);
+      setLocalPreview(null);
+      setScannedByAI(false);
     }
-    onOpenChange(nextOpen);
-  }
+  }, [open, editingExpense, members]);
 
   async function handleFileSelected(file: File | undefined) {
     if (!file) return;
@@ -113,10 +170,22 @@ export function ScanExpenseModal({
     const previewUrl = URL.createObjectURL(file);
     setLocalPreview(previewUrl);
     setIsScanning(true);
+    setScanStatusText("Mengompres foto struk agar proses scan lebih cepat...");
 
     try {
+      const compressed = await compressReceiptImage(file);
+      if (compressed.wasCompressed) {
+        setScanStatusText(
+          `Foto dikompres ${formatFileSize(compressed.originalSize)} → ${formatFileSize(compressed.compressedSize)} • AI Gemini membaca menu, diskon & pajak...`
+        );
+      } else {
+        setScanStatusText(
+          "AI Gemini sedang membaca menu, diskon, pajak & service charge..."
+        );
+      }
+
       const formData = new FormData();
-      formData.append("file", file);
+      formData.append("file", compressed.file);
       formData.append("tripId", trip.id);
 
       const res = await scanReceiptAction(formData);
@@ -129,6 +198,7 @@ export function ScanExpenseModal({
 
       const data = res.data;
       setTitle(data.merchant_name || "Struk Belanja");
+      setDiscountAmount(data.discount || 0);
       setTaxAmount(data.tax || 0);
       setServiceAmount(data.service_charge || 0);
       setReceiptUrl(data.receipt_url ?? null);
@@ -148,7 +218,13 @@ export function ScanExpenseModal({
       } else {
         setSplitMode("equal");
         setManualSubtotal(
-          Math.max(0, (data.total || 0) - (data.tax || 0) - (data.service_charge || 0))
+          Math.max(
+            0,
+            (data.total || 0) +
+              (data.discount || 0) -
+              (data.tax || 0) -
+              (data.service_charge || 0)
+          )
         );
         setItems([]);
       }
@@ -159,6 +235,7 @@ export function ScanExpenseModal({
       toast.error("Terjadi kesalahan saat mengunggah foto struk.");
     } finally {
       setIsScanning(false);
+      setScanStatusText("");
     }
   }
 
@@ -198,11 +275,14 @@ export function ScanExpenseModal({
         item_name: "Es Kelapa Muda",
         quantity: 2,
         unit_price: 30000,
-        assigned_member_ids: third ? [second, third].filter(Boolean) as string[] : allIds,
+        assigned_member_ids: third
+          ? ([second, third].filter(Boolean) as string[])
+          : allIds,
       },
     ]);
-    setTaxAmount(36000); // 10% PB1
-    setServiceAmount(18000); // 5% Service
+    setDiscountAmount(25000); // Contoh promo / voucher
+    setTaxAmount(33500);
+    setServiceAmount(16750);
     setScannedByAI(true);
     setStep("confirm");
     toast.success("Contoh struk dimuat! Coba tap nama anggota di tiap menu.");
@@ -215,6 +295,7 @@ export function ScanExpenseModal({
     setEqualMemberIds(members.map((m) => m.id));
     setItems([createEmptyItem(members.map((m) => m.id))]);
     setManualSubtotal(0);
+    setDiscountAmount(0);
     setTaxAmount(0);
     setServiceAmount(0);
     setScannedByAI(false);
@@ -292,10 +373,20 @@ export function ScanExpenseModal({
         items,
         equalMemberIds,
         manualSubtotal,
+        discountAmount,
         taxAmount,
         serviceAmount,
       }),
-    [splitMode, members, items, equalMemberIds, manualSubtotal, taxAmount, serviceAmount]
+    [
+      splitMode,
+      members,
+      items,
+      equalMemberIds,
+      manualSubtotal,
+      discountAmount,
+      taxAmount,
+      serviceAmount,
+    ]
   );
 
   function handleSave() {
@@ -333,56 +424,71 @@ export function ScanExpenseModal({
           splitMode === "by_item" ? it.assigned_member_ids : equalMemberIds,
       }));
 
+    const payload = {
+      tripId: trip.id,
+      inviteCode: trip.invite_code,
+      paidByMemberId,
+      title: title.trim(),
+      subtotal: calculation.subtotal,
+      discountAmount: calculation.discountAmount,
+      taxAmount: calculation.taxAmount,
+      serviceAmount: calculation.serviceAmount,
+      totalAmount: calculation.grandTotal,
+      receiptUrl,
+      splitMode,
+      items: validItems,
+      splits: calculation.breakdowns.map((b) => ({
+        member_id: b.memberId,
+        owed_amount: b.totalOwed,
+      })),
+    };
+
     startSaveTransition(async () => {
-      const res = await saveExpenseAction({
-        tripId: trip.id,
-        inviteCode: trip.invite_code,
-        paidByMemberId,
-        title: title.trim(),
-        subtotal: calculation.subtotal,
-        taxAmount: calculation.taxAmount,
-        serviceAmount: calculation.serviceAmount,
-        totalAmount: calculation.grandTotal,
-        receiptUrl,
-        splitMode,
-        items: validItems,
-        splits: calculation.breakdowns.map((b) => ({
-          member_id: b.memberId,
-          owed_amount: b.totalOwed,
-        })),
-      });
+      const res = editingExpense
+        ? await updateExpenseAction({
+            ...payload,
+            expenseId: editingExpense.id,
+          })
+        : await saveExpenseAction(payload);
 
       if (!res.ok) {
         toast.error(res.error ?? "Gagal menyimpan pengeluaran.");
         return;
       }
 
-      toast.success("Pengeluaran berhasil disimpan & patungan terhitung!");
-      handleOpenChange(false);
+      toast.success(
+        editingExpense
+          ? "Pengeluaran berhasil diperbarui!"
+          : "Pengeluaran berhasil disimpan & patungan terhitung!"
+      );
+      onOpenChange(false);
       router.refresh();
     });
   }
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="p-0">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <ReceiptText className="h-5 w-5 text-teal-600" />
-            {step === "upload"
-              ? "Scan Struk / Tambah Pengeluaran"
-              : "Konfirmasi & Bagi Patungan"}
+            {isEditing
+              ? "Edit Pengeluaran & Patungan"
+              : step === "upload"
+                ? "Scan Struk / Tambah Pengeluaran"
+                : "Konfirmasi & Bagi Patungan"}
           </DialogTitle>
           <DialogDescription>
-            {step === "upload"
-              ? "Foto struk restoran/belanja, AI Gemini otomatis baca menu, pajak & service."
-              : "Tap anggota per menu — pajak & service otomatis dibagi proporsional."}
+            {isEditing
+              ? "Ubah penalang, item, diskon, pajak, atau pemesan — saldo otomatis dihitung ulang."
+              : step === "upload"
+                ? "Foto struk otomatis dikompres & dibaca AI Gemini (menu, diskon, pajak, service)."
+                : "Tap anggota per menu — diskon, pajak & service otomatis dibagi proporsional."}
           </DialogDescription>
         </DialogHeader>
 
-        {step === "upload" ? (
+        {step === "upload" && !isEditing ? (
           <div className="space-y-4 overflow-y-auto p-5 pb-safe">
-            {/* Hidden file inputs */}
             <input
               ref={cameraInputRef}
               type="file"
@@ -413,11 +519,11 @@ export function ScanExpenseModal({
                 </div>
                 <div className="space-y-1">
                   <p className="text-sm font-bold text-slate-900">
-                    AI Gemini Sedang Membaca Struk...
+                    Memproses Foto Struk...
                   </p>
                   <p className="text-xs text-slate-600">
-                    Mengekstrak nama tempat, daftar menu, pajak (PB1/PPN), dan
-                    service charge.
+                    {scanStatusText ||
+                      "AI Gemini sedang mengekstrak daftar menu, diskon, pajak & service."}
                   </p>
                 </div>
               </div>
@@ -437,7 +543,7 @@ export function ScanExpenseModal({
                         Foto Kamera
                       </p>
                       <p className="text-[11px] text-slate-500">
-                        Langsung jepret struk
+                        Auto-kompres cepat
                       </p>
                     </div>
                   </button>
@@ -466,7 +572,7 @@ export function ScanExpenseModal({
                     <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
                     <span>
                       <strong>GEMINI_API_KEY</strong> belum diisi di{" "}
-                      <code>.env.local</code>. Coba fitur split-bill per item &
+                      <code>.env.local</code>. Coba fitur split-bill per item &amp;
                       pajak proporsional dengan tombol contoh struk di bawah!
                     </span>
                   </div>
@@ -507,7 +613,7 @@ export function ScanExpenseModal({
             )}
           </div>
         ) : (
-          /* STEP 2: Confirmation & Split */
+          /* STEP 2: Confirmation / Edit & Split */
           <>
             <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4">
               {/* AI / Receipt Banner */}
@@ -527,22 +633,26 @@ export function ScanExpenseModal({
                     )}
                     <div>
                       <p className="text-xs font-bold text-teal-900">
-                        Hasil Ekstrak Struk Siap Dicek
+                        {isEditing
+                          ? "Foto Struk Terlampir"
+                          : "Hasil Ekstrak Struk Siap Dicek"}
                       </p>
                       <p className="text-[11px] text-teal-700">
                         Semua angka tetap bisa Anda edit bila ada yang kurang tepat.
                       </p>
                     </div>
                   </div>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setStep("upload")}
-                    className="shrink-0 text-teal-700"
-                  >
-                    Scan Ulang
-                  </Button>
+                  {!isEditing && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setStep("upload")}
+                      className="shrink-0 text-teal-700"
+                    >
+                      Scan Ulang
+                    </Button>
+                  )}
                 </div>
               )}
 
@@ -638,7 +748,9 @@ export function ScanExpenseModal({
                       type="button"
                       variant="outline"
                       size="sm"
-                      onClick={() => setItems((prev) => [...prev, createEmptyItem([])])}
+                      onClick={() =>
+                        setItems((prev) => [...prev, createEmptyItem([])])
+                      }
                     >
                       <Plus className="h-3.5 w-3.5" />
                       Tambah Item
@@ -669,7 +781,11 @@ export function ScanExpenseModal({
                             placeholder="Nama menu / item"
                             value={item.item_name}
                             onChange={(e) =>
-                              updateItemField(item.id, "item_name", e.target.value)
+                              updateItemField(
+                                item.id,
+                                "item_name",
+                                e.target.value
+                              )
                             }
                             className="h-9 flex-1 text-sm font-medium"
                           />
@@ -693,7 +809,11 @@ export function ScanExpenseModal({
                               min={1}
                               value={item.quantity}
                               onChange={(e) =>
-                                updateItemField(item.id, "quantity", e.target.value)
+                                updateItemField(
+                                  item.id,
+                                  "quantity",
+                                  e.target.value
+                                )
                               }
                               className="h-9 px-2.5 text-center tabular-nums"
                             />
@@ -728,7 +848,6 @@ export function ScanExpenseModal({
                           </div>
                         </div>
 
-                        {/* Tap members who ordered this item */}
                         <div className="space-y-1.5 border-t border-slate-100 pt-2">
                           <div className="flex items-center justify-between">
                             <span className="text-[11px] font-semibold text-slate-500">
@@ -790,17 +909,31 @@ export function ScanExpenseModal({
                         placeholder="Contoh: 250000"
                         value={manualSubtotal || ""}
                         onChange={(e) =>
-                          setManualSubtotal(Math.max(0, Number(e.target.value) || 0))
+                          setManualSubtotal(
+                            Math.max(0, Number(e.target.value) || 0)
+                          )
                         }
                         className="text-base font-bold tabular-nums"
                       />
                     </div>
                   ) : (
-                    <div className="rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600">
-                      Subtotal diambil dari {items.length} item struk:{" "}
-                      <strong className="text-slate-900 tabular-nums">
-                        {formatIDR(calculation.subtotal)}
-                      </strong>
+                    <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600">
+                      <span>
+                        Subtotal dari {items.length} item struk:{" "}
+                        <strong className="text-slate-900 tabular-nums">
+                          {formatIDR(calculation.subtotal)}
+                        </strong>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setManualSubtotal(calculation.subtotal);
+                          setItems([]);
+                        }}
+                        className="text-[11px] font-bold text-teal-600 hover:underline cursor-pointer"
+                      >
+                        Ubah Nominal
+                      </button>
                     </div>
                   )}
 
@@ -812,7 +945,9 @@ export function ScanExpenseModal({
                       </Label>
                       <button
                         type="button"
-                        onClick={() => setEqualMemberIds(members.map((m) => m.id))}
+                        onClick={() =>
+                          setEqualMemberIds(members.map((m) => m.id))
+                        }
                         className="text-xs font-bold text-teal-600 hover:underline cursor-pointer"
                       >
                         Pilih Semua
@@ -843,8 +978,30 @@ export function ScanExpenseModal({
                 </div>
               )}
 
-              {/* Tax & Service Charge */}
-              <div className="space-y-2 rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5">
+              {/* Discount, Tax & Service Charge */}
+              <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5">
+                <div className="space-y-1">
+                  <Label
+                    htmlFor="exp-discount"
+                    className="flex items-center gap-1 text-emerald-700"
+                  >
+                    <Tag className="h-3 w-3" />
+                    Diskon / Voucher / Promo (Rp)
+                  </Label>
+                  <Input
+                    id="exp-discount"
+                    type="number"
+                    min={0}
+                    step={500}
+                    value={discountAmount || ""}
+                    onChange={(e) =>
+                      setDiscountAmount(Math.max(0, Number(e.target.value) || 0))
+                    }
+                    placeholder="0 (jika ada potongan)"
+                    className="h-10 bg-white tabular-nums"
+                  />
+                </div>
+
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1">
                     <Label htmlFor="exp-tax">Pajak / PB1 (Rp)</Label>
@@ -870,7 +1027,9 @@ export function ScanExpenseModal({
                       step={500}
                       value={serviceAmount || ""}
                       onChange={(e) =>
-                        setServiceAmount(Math.max(0, Number(e.target.value) || 0))
+                        setServiceAmount(
+                          Math.max(0, Number(e.target.value) || 0)
+                        )
                       }
                       placeholder="0"
                       className="h-10 bg-white tabular-nums"
@@ -878,8 +1037,9 @@ export function ScanExpenseModal({
                   </div>
                 </div>
                 <p className="text-[11px] text-slate-500">
-                  Pajak &amp; service otomatis dibagi{" "}
-                  <strong>proporsional</strong> mengikuti nominal pesanan masing-masing.
+                  Diskon, pajak &amp; service otomatis dibagi{" "}
+                  <strong>proporsional</strong> mengikuti nominal pesanan
+                  masing-masing.
                 </p>
               </div>
 
@@ -907,20 +1067,26 @@ export function ScanExpenseModal({
                       return (
                         <div
                           key={b.memberId}
-                          className="flex items-center justify-between text-xs"
+                          className="flex items-center justify-between gap-2 text-xs"
                         >
-                          <div>
+                          <div className="min-w-0">
                             <span className="font-bold text-slate-900">
                               {b.displayName}
                             </span>
-                            {extra > 0 && (
+                            {(b.discountShare > 0 || extra > 0) && (
                               <span className="ml-1.5 text-[11px] text-slate-500 tabular-nums">
-                                ({formatIDR(b.itemsSubtotal)} + pajak/srv{" "}
-                                {formatIDR(extra)})
+                                ({formatIDR(b.itemsSubtotal)}
+                                {b.discountShare > 0
+                                  ? ` - disc ${formatIDR(b.discountShare)}`
+                                  : ""}
+                                {extra > 0
+                                  ? ` + pjk/srv ${formatIDR(extra)}`
+                                  : ""}
+                                )
                               </span>
                             )}
                           </div>
-                          <span className="font-extrabold text-teal-800 tabular-nums">
+                          <span className="shrink-0 font-extrabold text-teal-800 tabular-nums">
                             {formatIDR(b.totalOwed)}
                           </span>
                         </div>
@@ -943,12 +1109,16 @@ export function ScanExpenseModal({
                 {isSaving ? (
                   <>
                     <Loader2 className="h-5 w-5 animate-spin" />
-                    Menyimpan Pengeluaran...
+                    {isEditing
+                      ? "Menyimpan Perubahan..."
+                      : "Menyimpan Pengeluaran..."}
                   </>
                 ) : (
                   <>
                     <Check className="h-5 w-5" />
-                    Simpan Pengeluaran ({formatIDR(calculation.grandTotal)})
+                    {isEditing
+                      ? `Simpan Perubahan (${formatIDR(calculation.grandTotal)})`
+                      : `Simpan Pengeluaran (${formatIDR(calculation.grandTotal)})`}
                   </>
                 )}
               </Button>

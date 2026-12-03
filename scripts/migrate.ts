@@ -35,31 +35,31 @@ async function main() {
     process.exit(1);
   }
 
-  const sqlPath = path.join(
-    process.cwd(),
-    "db",
-    "migrations",
-    "001_initial_schema.sql"
-  );
-  const rawSql = fs.readFileSync(sqlPath, "utf-8");
-
-  // Strip full-line comments and split statements by semicolon
-  const statements = rawSql
-    .split(/\r?\n/)
-    .filter((line) => !line.trim().startsWith("--"))
-    .join("\n")
-    .split(";")
-    .map((s) => s.trim())
-    .filter(Boolean);
+  const migrationsDir = path.join(process.cwd(), "db", "migrations");
+  const files = fs
+    .readdirSync(migrationsDir)
+    .filter((f) => f.endsWith(".sql"))
+    .sort();
 
   const sql = neon(databaseUrl);
-  console.log(`Menjalankan ${statements.length} perintah SQL migrasi ke Neon Postgres...`);
 
-  for (const stmt of statements) {
-    await sql.query(stmt);
+  for (const file of files) {
+    const rawSql = fs.readFileSync(path.join(migrationsDir, file), "utf-8");
+    const statements = rawSql
+      .split(/\r?\n/)
+      .filter((line) => !line.trim().startsWith("--"))
+      .join("\n")
+      .split(";")
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    console.log(`Menjalankan ${file} (${statements.length} perintah SQL)...`);
+    for (const stmt of statements) {
+      await sql.query(stmt);
+    }
   }
 
-  console.log("✅ Migrasi 6 tabel Neon Postgres berhasil dijalankan!");
+  console.log("✅ Semua migrasi Neon Postgres berhasil dijalankan!");
 }
 
 main().catch((err) => {

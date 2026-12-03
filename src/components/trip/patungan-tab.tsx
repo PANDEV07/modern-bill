@@ -10,9 +10,11 @@ import {
   ChevronDown,
   ChevronUp,
   Copy,
+  CreditCard,
   Image as ImageIcon,
   Loader2,
   MessageCircle,
+  Pencil,
   ReceiptText,
   Sparkles,
   Trash2,
@@ -57,6 +59,7 @@ interface PatunganTabProps {
   members: TripMember[];
   expenses: Expense[];
   geminiConfigured: boolean;
+  onEditMemberPayment: (member: TripMember) => void;
 }
 
 export function PatunganTab({
@@ -64,12 +67,17 @@ export function PatunganTab({
   members,
   expenses,
   geminiConfigured,
+  onEditMemberPayment,
 }: PatunganTabProps) {
   const router = useRouter();
-  const [scanOpen, setScanOpen] = useState(false);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [receiptPreviewUrl, setReceiptPreviewUrl] = useState<string | null>(null);
+  const [receiptPreviewUrl, setReceiptPreviewUrl] = useState<string | null>(
+    null
+  );
   const [copiedWA, setCopiedWA] = useState(false);
+  const [copiedRekKey, setCopiedRekKey] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [, startTransition] = useTransition();
 
@@ -95,6 +103,16 @@ export function PatunganTab({
     [expenses]
   );
 
+  function openNewExpense() {
+    setEditingExpense(null);
+    setModalOpen(true);
+  }
+
+  function openEditExpense(expense: Expense) {
+    setEditingExpense(expense);
+    setModalOpen(true);
+  }
+
   function getWhatsAppText() {
     const tripUrl =
       typeof window !== "undefined"
@@ -119,6 +137,17 @@ export function PatunganTab({
       setTimeout(() => setCopiedWA(false), 2500);
     } catch {
       toast.error("Gagal menyalin ke clipboard.");
+    }
+  }
+
+  async function handleCopyPaymentInfo(key: string, info: string, name: string) {
+    try {
+      await navigator.clipboard.writeText(info);
+      setCopiedRekKey(key);
+      toast.success(`Info transfer ${name} tersalin!`);
+      setTimeout(() => setCopiedRekKey(null), 2000);
+    } catch {
+      toast.error("Gagal menyalin nomor rekening.");
     }
   }
 
@@ -169,7 +198,9 @@ export function PatunganTab({
         toast.error(res.error ?? "Gagal memperbarui status.");
         return;
       }
-      toast.success(!currentSettled ? "Ditandai lunas!" : "Status lunas dibatalkan.");
+      toast.success(
+        !currentSettled ? "Ditandai lunas!" : "Status lunas dibatalkan."
+      );
       router.refresh();
     });
   }
@@ -196,7 +227,7 @@ export function PatunganTab({
       {/* Primary Hero CTA: Scan Struk / Tambah Pengeluaran */}
       <button
         type="button"
-        onClick={() => setScanOpen(true)}
+        onClick={openNewExpense}
         className="group relative flex w-full items-center justify-between overflow-hidden rounded-2xl bg-gradient-to-r from-teal-600 to-emerald-600 p-4 text-left text-white shadow-lg shadow-teal-600/20 transition-all hover:from-teal-700 hover:to-emerald-700 active:scale-[0.99] cursor-pointer"
       >
         <div className="flex items-center gap-3.5">
@@ -209,7 +240,7 @@ export function PatunganTab({
               <Sparkles className="h-4 w-4 text-amber-300" />
             </p>
             <p className="text-xs text-teal-50">
-              AI baca menu, pajak &amp; service otomatis • Hitung per orang
+              AI baca menu, diskon &amp; pajak otomatis • Hitung per orang
             </p>
           </div>
         </div>
@@ -235,54 +266,74 @@ export function PatunganTab({
           </div>
         </CardHeader>
         <CardContent className="space-y-2 border-t border-slate-100 pt-3">
-          <p className="text-xs font-semibold text-slate-500">
-            Saldo Akhir per Anggota
-          </p>
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-semibold text-slate-500">
+              Saldo Akhir per Anggota
+            </p>
+            <span className="text-[11px] text-slate-400">
+              Tap anggota untuk isi rekening
+            </span>
+          </div>
           <div className="divide-y divide-slate-100">
-            {balances.map((b, idx) => (
-              <div
-                key={b.memberId}
-                className="flex items-center justify-between py-2.5 first:pt-1 last:pb-0"
-              >
-                <div className="flex items-center gap-2.5">
-                  <span
-                    className={cn(
-                      "flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-xs font-bold",
-                      getMemberColor(idx)
-                    )}
+            {balances.map((b, idx) => {
+              const memberObj = memberMap.get(b.memberId)?.member;
+              return (
+                <div
+                  key={b.memberId}
+                  className="flex items-center justify-between gap-2 py-2.5 first:pt-1 last:pb-0"
+                >
+                  <button
+                    type="button"
+                    onClick={() => memberObj && onEditMemberPayment(memberObj)}
+                    className="flex min-w-0 flex-1 items-center gap-2.5 text-left cursor-pointer group"
                   >
-                    {getInitials(b.displayName)}
-                  </span>
-                  <div>
-                    <p className="text-sm font-bold text-slate-900">
-                      {b.displayName}
-                    </p>
-                    <p className="text-[11px] text-slate-500 tabular-nums">
-                      Keluar {formatIDR(b.totalPaid)} • Porsi{" "}
-                      {formatIDR(b.totalShare)}
-                    </p>
+                    <span
+                      className={cn(
+                        "flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-xs font-bold",
+                        getMemberColor(idx)
+                      )}
+                    >
+                      {getInitials(b.displayName)}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="flex items-center gap-1.5 text-sm font-bold text-slate-900 group-hover:text-teal-700">
+                        <span className="truncate">{b.displayName}</span>
+                        {b.paymentInfo && (
+                          <CreditCard className="h-3.5 w-3.5 shrink-0 text-teal-600" />
+                        )}
+                      </p>
+                      <p className="text-[11px] text-slate-500 tabular-nums">
+                        Keluar {formatIDR(b.totalPaid)} • Porsi{" "}
+                        {formatIDR(b.totalShare)}
+                      </p>
+                      {b.paymentInfo && (
+                        <p className="truncate text-[11px] font-medium text-teal-700">
+                          {b.paymentInfo}
+                        </p>
+                      )}
+                    </div>
+                  </button>
+                  <div className="shrink-0 text-right">
+                    {b.netBalance > 1 ? (
+                      <Badge variant="success" className="tabular-nums">
+                        +{formatIDR(b.netBalance)}
+                      </Badge>
+                    ) : b.netBalance < -1 ? (
+                      <Badge variant="destructive" className="tabular-nums">
+                        -{formatIDR(Math.abs(b.netBalance))}
+                      </Badge>
+                    ) : (
+                      <Badge variant="secondary">Lunas</Badge>
+                    )}
                   </div>
                 </div>
-                <div className="text-right">
-                  {b.netBalance > 1 ? (
-                    <Badge variant="success" className="tabular-nums">
-                      +{formatIDR(b.netBalance)}
-                    </Badge>
-                  ) : b.netBalance < -1 ? (
-                    <Badge variant="destructive" className="tabular-nums">
-                      -{formatIDR(Math.abs(b.netBalance))}
-                    </Badge>
-                  ) : (
-                    <Badge variant="secondary">Lunas</Badge>
-                  )}
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </CardContent>
       </Card>
 
-      {/* Auto-Settlement Card (Greedy Debt Simplification + Copy to WA) */}
+      {/* Auto-Settlement Card (Greedy Debt Simplification + Bank Info + Copy to WA) */}
       <Card className="border-teal-200/80 bg-gradient-to-b from-white to-teal-50/30">
         <CardHeader className="pb-3">
           <div className="flex items-center justify-between">
@@ -317,12 +368,15 @@ export function PatunganTab({
               {transfers.map((t) => {
                 const key = `transfer-${t.fromMemberId}-${t.toMemberId}`;
                 const loading = busyKey === key;
+                const recipientMember = memberMap.get(t.toMemberId)?.member;
+                const rekCopied = copiedRekKey === key;
+
                 return (
                   <div
                     key={key}
-                    className="flex flex-col gap-2.5 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs sm:flex-row sm:items-center sm:justify-between"
+                    className="space-y-2.5 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs"
                   >
-                    <div className="space-y-0.5">
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                       <p className="text-sm text-slate-800">
                         <strong className="font-bold text-rose-700">
                           {t.fromName}
@@ -336,21 +390,67 @@ export function PatunganTab({
                           {t.toName}
                         </strong>
                       </p>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={loading}
+                        onClick={() => handleMarkTransferSettled(t)}
+                        className="shrink-0 border-teal-200 text-teal-700 hover:bg-teal-50"
+                      >
+                        {loading ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Check className="h-3.5 w-3.5" />
+                        )}
+                        Tandai Lunas
+                      </Button>
                     </div>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={loading}
-                      onClick={() => handleMarkTransferSettled(t)}
-                      className="shrink-0 border-teal-200 text-teal-700 hover:bg-teal-50"
-                    >
-                      {loading ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        <Check className="h-3.5 w-3.5" />
-                      )}
-                      Tandai Lunas
-                    </Button>
+
+                    {/* Recipient bank / e-wallet bar */}
+                    {t.toPaymentInfo ? (
+                      <div className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2 text-xs">
+                        <div className="flex min-w-0 items-center gap-1.5 text-slate-700">
+                          <CreditCard className="h-3.5 w-3.5 shrink-0 text-teal-600" />
+                          <span className="truncate font-semibold">
+                            {t.toPaymentInfo}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleCopyPaymentInfo(
+                              key,
+                              t.toPaymentInfo,
+                              t.toName
+                            )
+                          }
+                          className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-bold text-teal-700 hover:bg-teal-50 cursor-pointer"
+                        >
+                          {rekCopied ? (
+                            <>
+                              <Check className="h-3 w-3 text-emerald-600" />
+                              Disalin
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3 w-3" />
+                              Salin Rek
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    ) : (
+                      recipientMember && (
+                        <button
+                          type="button"
+                          onClick={() => onEditMemberPayment(recipientMember)}
+                          className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-400 transition-colors hover:text-teal-700 cursor-pointer"
+                        >
+                          <CreditCard className="h-3 w-3" />+ Isi no. rekening /
+                          e-wallet {t.toName}
+                        </button>
+                      )
+                    )}
                   </div>
                 );
               })}
@@ -441,7 +541,10 @@ export function PatunganTab({
                           {expense.title}
                         </p>
                         {allSettled && (
-                          <Badge variant="success" className="px-2 py-0 text-[10px]">
+                          <Badge
+                            variant="success"
+                            className="px-2 py-0 text-[10px]"
+                          >
                             Lunas
                           </Badge>
                         )}
@@ -459,6 +562,14 @@ export function PatunganTab({
                             ? "Per Item"
                             : "Bagi Rata"}
                         </span>
+                        {expense.discount_amount > 0 && (
+                          <>
+                            <span>•</span>
+                            <span className="font-semibold text-emerald-600">
+                              Diskon
+                            </span>
+                          </>
+                        )}
                         {expense.receipt_url && (
                           <>
                             <span>•</span>
@@ -493,7 +604,6 @@ export function PatunganTab({
 
                   {isExpanded && (
                     <div className="space-y-3 border-t border-slate-100 bg-slate-50/60 px-4 py-3.5">
-                      {/* Receipt image button */}
                       {expense.receipt_url && (
                         <Button
                           type="button"
@@ -510,12 +620,15 @@ export function PatunganTab({
                       )}
 
                       {/* Itemized breakdown */}
-                      {expense.items && expense.items.length > 0 && (
+                      {((expense.items && expense.items.length > 0) ||
+                        expense.discount_amount > 0 ||
+                        expense.tax_amount > 0 ||
+                        expense.service_amount > 0) && (
                         <div className="space-y-1.5 rounded-xl bg-white p-3 ring-1 ring-slate-200/70">
                           <p className="text-[11px] font-bold uppercase tracking-wide text-slate-400">
-                            Rincian Item Struk
+                            Rincian Struk
                           </p>
-                          {expense.items.map((item) => (
+                          {(expense.items ?? []).map((item) => (
                             <div
                               key={item.id}
                               className="flex items-start justify-between gap-2 text-xs"
@@ -531,9 +644,18 @@ export function PatunganTab({
                               </span>
                             </div>
                           ))}
-                          {(expense.tax_amount > 0 ||
+                          {(expense.discount_amount > 0 ||
+                            expense.tax_amount > 0 ||
                             expense.service_amount > 0) && (
                             <div className="mt-1.5 space-y-1 border-t border-slate-100 pt-1.5 text-[11px] text-slate-500">
+                              {expense.discount_amount > 0 && (
+                                <div className="flex justify-between font-semibold text-emerald-700">
+                                  <span>Diskon / Voucher</span>
+                                  <span className="tabular-nums">
+                                    -{formatIDR(expense.discount_amount)}
+                                  </span>
+                                </div>
+                              )}
                               {expense.tax_amount > 0 && (
                                 <div className="flex justify-between">
                                   <span>Pajak (PB1/PPN)</span>
@@ -615,7 +737,17 @@ export function PatunganTab({
                         })}
                       </div>
 
-                      <div className="flex justify-end">
+                      <div className="flex items-center justify-end gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => openEditExpense(expense)}
+                          className="text-slate-700"
+                        >
+                          <Pencil className="h-3.5 w-3.5 text-teal-600" />
+                          Edit
+                        </Button>
                         <Button
                           type="button"
                           variant="ghost"
@@ -627,7 +759,7 @@ export function PatunganTab({
                           className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
-                          Hapus Pengeluaran
+                          Hapus
                         </Button>
                       </div>
                     </div>
@@ -639,7 +771,7 @@ export function PatunganTab({
         )}
       </div>
 
-      {/* Settlement Audit Log (for multi-hop settlements, allows undo) */}
+      {/* Settlement Audit Log */}
       {settlementLogs.length > 0 && (
         <div className="space-y-2 pt-2">
           <p className="px-1 text-xs font-bold uppercase tracking-wide text-slate-400">
@@ -671,13 +803,17 @@ export function PatunganTab({
         </div>
       )}
 
-      {/* Scan & Split Modal */}
+      {/* Create / Edit Scan & Split Modal */}
       <ScanExpenseModal
-        open={scanOpen}
-        onOpenChange={setScanOpen}
+        open={modalOpen}
+        onOpenChange={(next) => {
+          setModalOpen(next);
+          if (!next) setEditingExpense(null);
+        }}
         trip={trip}
         members={members}
         geminiConfigured={geminiConfigured}
+        editingExpense={editingExpense}
       />
 
       {/* Receipt Image Lightbox */}

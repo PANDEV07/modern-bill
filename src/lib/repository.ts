@@ -56,6 +56,7 @@ function mapMemberRow(row: Record<string, unknown>): TripMember {
     id: String(row.id),
     trip_id: String(row.trip_id),
     display_name: String(row.display_name),
+    payment_info: String(row.payment_info ?? ""),
     created_at: toIsoString(row.created_at),
   };
 }
@@ -67,6 +68,7 @@ function mapExpenseRow(row: Record<string, unknown>): Expense {
     paid_by_member_id: String(row.paid_by_member_id),
     title: String(row.title),
     subtotal: toNumber(row.subtotal),
+    discount_amount: toNumber(row.discount_amount),
     tax_amount: toNumber(row.tax_amount),
     service_amount: toNumber(row.service_amount),
     total_amount: toNumber(row.total_amount),
@@ -188,6 +190,7 @@ export async function createTrip(params: {
         id: crypto.randomUUID(),
         trip_id: trip.id,
         display_name: displayName,
+        payment_info: "",
         created_at: now,
       });
     }
@@ -251,6 +254,7 @@ export async function getTripWorkspace(
 
     const members = store.trip_members
       .filter((m) => m.trip_id === trip.id)
+      .map((m) => ({ ...m, payment_info: m.payment_info ?? "" }))
       .sort((a, b) => a.created_at.localeCompare(b.created_at));
 
     const expenses: Expense[] = store.expenses
@@ -258,6 +262,7 @@ export async function getTripWorkspace(
       .sort((a, b) => b.created_at.localeCompare(a.created_at))
       .map((e) => ({
         ...e,
+        discount_amount: e.discount_amount ?? 0,
         items: store.expense_items.filter((i) => i.expense_id === e.id),
         splits: store.expense_splits.filter((s) => s.expense_id === e.id),
       }));
@@ -355,9 +360,11 @@ export async function getTripWorkspace(
 
 export async function addTripMember(
   tripId: string,
-  displayName: string
+  displayName: string,
+  paymentInfo = ""
 ): Promise<TripMember> {
   const cleanName = displayName.trim();
+  const cleanPayment = paymentInfo.trim();
   if (!cleanName) {
     throw new Error("Nama anggota tidak boleh kosong.");
   }
@@ -368,6 +375,7 @@ export async function addTripMember(
       id: crypto.randomUUID(),
       trip_id: tripId,
       display_name: cleanName,
+      payment_info: cleanPayment,
       created_at: new Date().toISOString(),
     };
     store.trip_members.push(member);
@@ -377,14 +385,38 @@ export async function addTripMember(
 
   const sql = getSql();
   const rows = await sql`
-    INSERT INTO trip_members (trip_id, display_name)
-    VALUES (${tripId}, ${cleanName})
+    INSERT INTO trip_members (trip_id, display_name, payment_info)
+    VALUES (${tripId}, ${cleanName}, ${cleanPayment})
     RETURNING *
   `;
   if (!rows[0]) {
     throw new Error("Gagal menambah anggota.");
   }
   return mapMemberRow(rows[0]);
+}
+
+export async function updateMemberPaymentInfo(
+  memberId: string,
+  paymentInfo: string
+): Promise<void> {
+  const cleanPayment = paymentInfo.trim();
+
+  if (!isDatabaseConfigured()) {
+    const store = await readLocalStore();
+    const target = store.trip_members.find((m) => m.id === memberId);
+    if (target) {
+      target.payment_info = cleanPayment;
+      await writeLocalStore(store);
+    }
+    return;
+  }
+
+  const sql = getSql();
+  await sql`
+    UPDATE trip_members
+    SET payment_info = ${cleanPayment}
+    WHERE id = ${memberId}
+  `;
 }
 
 export async function uploadReceiptImage(params: {
@@ -396,11 +428,12 @@ export async function uploadReceiptImage(params: {
   return uploadReceiptToBlob(params);
 }
 
-export async function createExpense(params: {
+export interface ExpenseMutationInput {
   tripId: string;
   paidByMemberId: string;
   title: string;
   subtotal: number;
+  discountAmount?: number;
   taxAmount: number;
   serviceAmount: number;
   totalAmount: number;
@@ -418,7 +451,13 @@ export async function createExpense(params: {
     owed_amount: number;
     is_settled?: boolean;
   }[];
-}): Promise<Expense> {
+}
+
+export async function createExpense(
+  params: ExpenseMutationInput
+): Promise<Expense> {
+  const discountAmount = Math.max(0, Math.round(params.discountAmount ?? 0));
+
   if (!isDatabaseConfigured()) {
     const store = await readLocalStore();
     const expenseId = crypto.randomUUID();
@@ -428,6 +467,7 @@ export async function createExpense(params: {
       paid_by_member_id: params.paidByMemberId,
       title: params.title.trim(),
       subtotal: Math.round(params.subtotal),
+      discount_amount: discountAmount,
       tax_amount: Math.round(params.taxAmount),
       service_amount: Math.round(params.serviceAmount),
       total_amount: Math.round(params.totalAmount),
@@ -469,6 +509,7 @@ export async function createExpense(params: {
       paid_by_member_id,
       title,
       subtotal,
+      discount_amount,
       tax_amount,
       service_amount,
       total_amount,
@@ -480,6 +521,7 @@ export async function createExpense(params: {
       ${params.paidByMemberId},
       ${params.title.trim()},
       ${Math.round(params.subtotal)},
+      ${discountAmount},
       ${Math.round(params.taxAmount)},
       ${Math.round(params.serviceAmount)},
       ${Math.round(params.totalAmount)},
@@ -525,6 +567,167 @@ export async function createExpense(params: {
     const rows = await sql`
       INSERT INTO expense_splits (expense_id, member_id, owed_amount, is_settled)
       VALUES (${expense.id}, ${s.member_id}, ${Math.round(s.owed_amount)}, ${settled})
+      RETURNING *
+    `;
+    if (rows[0]) savedSplits.push(mapExpenseSplitRow(rows[0]));
+  }
+
+  return {
+    ...expense,
+    items: savedItems,
+    splits: savedSplits,
+  };
+}
+
+export async function updateExpense(
+  expenseId: string,
+  params: ExpenseMutationInput
+): Promise<Expense> {
+  const discountAmount = Math.max(0, Math.round(params.discountAmount ?? 0));
+
+  if (!isDatabaseConfigured()) {
+    const store = await readLocalStore();
+    const existing = store.expenses.find((e) => e.id === expenseId);
+    if (!existing) throw new Error("Pengeluaran tidak ditemukan.");
+
+    const oldSplits = store.expense_splits.filter(
+      (s) => s.expense_id === expenseId
+    );
+    const samePayer = existing.paid_by_member_id === params.paidByMemberId;
+    const prevSettledMap = new Map(
+      oldSplits.map((s) => [s.member_id, { owed: s.owed_amount, settled: s.is_settled }])
+    );
+
+    existing.paid_by_member_id = params.paidByMemberId;
+    existing.title = params.title.trim();
+    existing.subtotal = Math.round(params.subtotal);
+    existing.discount_amount = discountAmount;
+    existing.tax_amount = Math.round(params.taxAmount);
+    existing.service_amount = Math.round(params.serviceAmount);
+    existing.total_amount = Math.round(params.totalAmount);
+    existing.receipt_url = params.receiptUrl;
+    existing.split_mode = params.splitMode;
+
+    store.expense_items = store.expense_items.filter(
+      (i) => i.expense_id !== expenseId
+    );
+    store.expense_splits = store.expense_splits.filter(
+      (s) => s.expense_id !== expenseId
+    );
+
+    const items: ExpenseItem[] = params.items.map((it) => ({
+      id: crypto.randomUUID(),
+      expense_id: expenseId,
+      item_name: it.item_name.trim(),
+      quantity: it.quantity,
+      unit_price: Math.round(it.unit_price),
+      total_price: Math.round(it.total_price),
+      assigned_member_ids: it.assigned_member_ids ?? [],
+    }));
+
+    const splits: ExpenseSplit[] = params.splits.map((s) => {
+      const owed = Math.round(s.owed_amount);
+      const prev = prevSettledMap.get(s.member_id);
+      const preserveSettled =
+        samePayer && prev && prev.settled && Math.abs(prev.owed - owed) <= 1;
+      return {
+        id: crypto.randomUUID(),
+        expense_id: expenseId,
+        member_id: s.member_id,
+        owed_amount: owed,
+        is_settled:
+          s.member_id === params.paidByMemberId || Boolean(preserveSettled),
+      };
+    });
+
+    store.expense_items.push(...items);
+    store.expense_splits.push(...splits);
+    await writeLocalStore(store);
+
+    return { ...existing, items, splits };
+  }
+
+  const sql = getSql();
+  const [prevExpenseRows, prevSplitRows] = await Promise.all([
+    sql`SELECT paid_by_member_id FROM expenses WHERE id = ${expenseId} LIMIT 1`,
+    sql`SELECT member_id, owed_amount, is_settled FROM expense_splits WHERE expense_id = ${expenseId}`,
+  ]);
+
+  if (!prevExpenseRows[0]) {
+    throw new Error("Pengeluaran tidak ditemukan.");
+  }
+
+  const samePayer =
+    String(prevExpenseRows[0].paid_by_member_id) === params.paidByMemberId;
+  const prevSettledMap = new Map(
+    prevSplitRows.map((row) => [
+      String(row.member_id),
+      { owed: toNumber(row.owed_amount), settled: Boolean(row.is_settled) },
+    ])
+  );
+
+  const updatedRows = await sql`
+    UPDATE expenses
+    SET
+      paid_by_member_id = ${params.paidByMemberId},
+      title = ${params.title.trim()},
+      subtotal = ${Math.round(params.subtotal)},
+      discount_amount = ${discountAmount},
+      tax_amount = ${Math.round(params.taxAmount)},
+      service_amount = ${Math.round(params.serviceAmount)},
+      total_amount = ${Math.round(params.totalAmount)},
+      receipt_url = ${params.receiptUrl},
+      split_mode = ${params.splitMode}
+    WHERE id = ${expenseId}
+    RETURNING *
+  `;
+
+  if (!updatedRows[0]) {
+    throw new Error("Gagal memperbarui pengeluaran.");
+  }
+  const expense = mapExpenseRow(updatedRows[0]);
+
+  await Promise.all([
+    sql`DELETE FROM expense_items WHERE expense_id = ${expenseId}`,
+    sql`DELETE FROM expense_splits WHERE expense_id = ${expenseId}`,
+  ]);
+
+  const savedItems: ExpenseItem[] = [];
+  for (const it of params.items) {
+    const assigned = it.assigned_member_ids ?? [];
+    const rows = await sql`
+      INSERT INTO expense_items (
+        expense_id,
+        item_name,
+        quantity,
+        unit_price,
+        total_price,
+        assigned_member_ids
+      )
+      VALUES (
+        ${expenseId},
+        ${it.item_name.trim()},
+        ${it.quantity},
+        ${Math.round(it.unit_price)},
+        ${Math.round(it.total_price)},
+        ${assigned}::uuid[]
+      )
+      RETURNING *
+    `;
+    if (rows[0]) savedItems.push(mapExpenseItemRow(rows[0]));
+  }
+
+  const savedSplits: ExpenseSplit[] = [];
+  for (const s of params.splits) {
+    const owed = Math.round(s.owed_amount);
+    const prev = prevSettledMap.get(s.member_id);
+    const preserveSettled =
+      samePayer && prev && prev.settled && Math.abs(prev.owed - owed) <= 1;
+    const isSettled =
+      s.member_id === params.paidByMemberId || Boolean(preserveSettled);
+    const rows = await sql`
+      INSERT INTO expense_splits (expense_id, member_id, owed_amount, is_settled)
+      VALUES (${expenseId}, ${s.member_id}, ${owed}, ${isSettled})
       RETURNING *
     `;
     if (rows[0]) savedSplits.push(mapExpenseSplitRow(rows[0]));
@@ -589,9 +792,6 @@ export async function toggleSplitSettled(
   `;
 }
 
-/**
- * Marks a greedy-simplified transfer as settled.
- */
 export async function markTransferSettled(params: {
   tripId: string;
   inviteCode: string;
@@ -640,12 +840,12 @@ export async function markTransferSettled(params: {
     return;
   }
 
-  // Multi-hop or partial settlement: record settlement transfer
   await createExpense({
     tripId: params.tripId,
     paidByMemberId: params.fromMemberId,
     title: `Pelunasan: ${params.fromName} → ${params.toName}`,
     subtotal: params.amount,
+    discountAmount: 0,
     taxAmount: 0,
     serviceAmount: 0,
     totalAmount: params.amount,
@@ -661,7 +861,6 @@ export async function markTransferSettled(params: {
     ],
   });
 
-  // If everyone's balance is now 0, mark all unsettled splits in this trip settled
   const updated = await getTripWorkspace(params.inviteCode);
   if (updated) {
     const { transfers } = calculateBalancesAndSettlements(

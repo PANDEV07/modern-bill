@@ -8,6 +8,7 @@ import {
   CalendarRange,
   Check,
   Copy,
+  CreditCard,
   Loader2,
   MapPin,
   ReceiptText,
@@ -15,7 +16,10 @@ import {
   UserPlus,
 } from "lucide-react";
 import { toast } from "sonner";
-import { addTripMemberAction } from "@/app/actions";
+import {
+  addTripMemberAction,
+  updateMemberPaymentInfoAction,
+} from "@/app/actions";
 import { PatunganTab } from "@/components/trip/patungan-tab";
 import { ItineraryTab } from "@/components/trip/itinerary-tab";
 import { Button } from "@/components/ui/button";
@@ -27,8 +31,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import type { TripWorkspaceData } from "@/lib/types";
+import type { TripMember, TripWorkspaceData } from "@/lib/types";
 import {
   cn,
   formatDateRange,
@@ -37,6 +42,7 @@ import {
 } from "@/lib/utils";
 
 const RECENT_TRIPS_KEY = "bagijalan_recent_trips";
+const QUICK_BANKS = ["BCA", "Mandiri", "BRI", "BNI", "SeaBank", "GoPay", "DANA", "OVO"];
 
 interface TripWorkspaceProps {
   workspace: TripWorkspaceData;
@@ -53,13 +59,26 @@ export function TripWorkspace({
   const [copiedLink, setCopiedLink] = useState(false);
   const [addMemberOpen, setAddMemberOpen] = useState(false);
   const [newMemberName, setNewMemberName] = useState("");
+  const [newMemberPayment, setNewMemberPayment] = useState("");
   const [isPendingMember, startMemberTransition] = useTransition();
 
-  // Save to recent trips in localStorage
+  // Edit member payment info modal state
+  const [editingPaymentMember, setEditingPaymentMember] =
+    useState<TripMember | null>(null);
+  const [paymentDraft, setPaymentDraft] = useState("");
+  const [isSavingPayment, startPaymentTransition] = useTransition();
+
   useEffect(() => {
     try {
       const raw = localStorage.getItem(RECENT_TRIPS_KEY);
-      const list = raw ? (JSON.parse(raw) as Array<{ inviteCode: string; title: string; destination: string; visitedAt: string }>) : [];
+      const list = raw
+        ? (JSON.parse(raw) as Array<{
+            inviteCode: string;
+            title: string;
+            destination: string;
+            visitedAt: string;
+          }>)
+        : [];
       const filtered = Array.isArray(list)
         ? list.filter((item) => item.inviteCode !== trip.invite_code)
         : [];
@@ -116,6 +135,7 @@ export function TripWorkspace({
         tripId: trip.id,
         inviteCode: trip.invite_code,
         displayName: name,
+        paymentInfo: newMemberPayment.trim(),
       });
 
       if (!res.ok) {
@@ -125,9 +145,52 @@ export function TripWorkspace({
 
       toast.success(`${name} ditambahkan ke grup!`);
       setNewMemberName("");
+      setNewMemberPayment("");
       setAddMemberOpen(false);
       router.refresh();
     });
+  }
+
+  function openPaymentEditor(member: TripMember) {
+    setEditingPaymentMember(member);
+    setPaymentDraft(member.payment_info ?? "");
+  }
+
+  function handleSavePaymentInfo(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingPaymentMember) return;
+
+    startPaymentTransition(async () => {
+      const res = await updateMemberPaymentInfoAction({
+        memberId: editingPaymentMember.id,
+        inviteCode: trip.invite_code,
+        paymentInfo: paymentDraft.trim(),
+      });
+
+      if (!res.ok) {
+        toast.error(res.error ?? "Gagal menyimpan info rekening.");
+        return;
+      }
+
+      toast.success(
+        paymentDraft.trim()
+          ? `Info rekening ${editingPaymentMember.display_name} disimpan!`
+          : `Info rekening ${editingPaymentMember.display_name} dikosongkan.`
+      );
+      setEditingPaymentMember(null);
+      router.refresh();
+    });
+  }
+
+  function applyQuickBank(bank: string, target: "edit" | "new") {
+    const current = target === "edit" ? paymentDraft : newMemberPayment;
+    const trimmed = current.trim();
+    const next = trimmed ? `${bank} ${trimmed.replace(/^[A-Za-z]+\s+/, "")}` : `${bank} `;
+    if (target === "edit") {
+      setPaymentDraft(next);
+    } else {
+      setNewMemberPayment(next);
+    }
   }
 
   return (
@@ -194,13 +257,20 @@ export function TripWorkspace({
             </div>
           </div>
 
-          {/* Members Strip */}
+          {/* Members Strip (tap any member to add/edit bank or e-wallet info) */}
           <div className="mt-3 flex items-center gap-1.5 overflow-x-auto pb-0.5">
             {members.map((member, idx) => (
-              <span
+              <button
                 key={member.id}
+                type="button"
+                onClick={() => openPaymentEditor(member)}
+                title={
+                  member.payment_info
+                    ? `Rekening: ${member.payment_info} (klik untuk edit)`
+                    : `Tambah info rekening / e-wallet ${member.display_name}`
+                }
                 className={cn(
-                  "inline-flex shrink-0 items-center gap-1 rounded-full border py-0.5 pl-1 pr-2 text-[11px] font-semibold",
+                  "inline-flex shrink-0 items-center gap-1 rounded-full border py-0.5 pl-1 pr-2 text-[11px] font-semibold transition-all hover:brightness-95 active:scale-95 cursor-pointer",
                   getMemberColor(idx)
                 )}
               >
@@ -208,7 +278,10 @@ export function TripWorkspace({
                   {getInitials(member.display_name)}
                 </span>
                 {member.display_name}
-              </span>
+                {member.payment_info && (
+                  <CreditCard className="h-3 w-3 opacity-80" />
+                )}
+              </button>
             ))}
             <button
               type="button"
@@ -247,6 +320,7 @@ export function TripWorkspace({
               members={members}
               expenses={expenses}
               geminiConfigured={geminiConfigured}
+              onEditMemberPayment={openPaymentEditor}
             />
           </TabsContent>
 
@@ -271,12 +345,41 @@ export function TripWorkspace({
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleAddMember} className="space-y-4 p-5 pb-safe">
-            <Input
-              placeholder="Nama teman (misal: Sinta)"
-              value={newMemberName}
-              onChange={(e) => setNewMemberName(e.target.value)}
-              autoFocus
-            />
+            <div className="space-y-1.5">
+              <Label htmlFor="new-member-name">Nama Anggota</Label>
+              <Input
+                id="new-member-name"
+                placeholder="Nama teman (misal: Sinta)"
+                value={newMemberName}
+                onChange={(e) => setNewMemberName(e.target.value)}
+                autoFocus
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="new-member-payment">
+                Info Rekening / E-Wallet (Opsional)
+              </Label>
+              <Input
+                id="new-member-payment"
+                placeholder="Contoh: BCA 1234567890 a.n Sinta / GoPay 0812..."
+                value={newMemberPayment}
+                onChange={(e) => setNewMemberPayment(e.target.value)}
+              />
+              <div className="flex flex-wrap gap-1.5 pt-0.5">
+                {QUICK_BANKS.map((bank) => (
+                  <button
+                    key={bank}
+                    type="button"
+                    onClick={() => applyQuickBank(bank, "new")}
+                    className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600 hover:border-teal-300 hover:text-teal-700 cursor-pointer"
+                  >
+                    {bank}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <Button
               type="submit"
               className="w-full"
@@ -294,6 +397,84 @@ export function TripWorkspace({
                 </>
               )}
             </Button>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Member Payment Info Dialog */}
+      <Dialog
+        open={Boolean(editingPaymentMember)}
+        onOpenChange={(open) => !open && setEditingPaymentMember(null)}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <CreditCard className="h-5 w-5 text-teal-600" />
+              Info Transfer — {editingPaymentMember?.display_name}
+            </DialogTitle>
+            <DialogDescription>
+              Nomor rekening atau e-wallet ini akan muncul di kartu
+              Auto-Settlement &amp; teks Salin Ringkasan ke WhatsApp.
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            onSubmit={handleSavePaymentInfo}
+            className="space-y-4 p-5 pb-safe"
+          >
+            <div className="space-y-2">
+              <Label htmlFor="edit-payment-info">
+                Bank / E-Wallet &amp; Nomor
+              </Label>
+              <Input
+                id="edit-payment-info"
+                placeholder="Contoh: BCA 1234567890 a.n Budi"
+                value={paymentDraft}
+                onChange={(e) => setPaymentDraft(e.target.value)}
+                autoFocus
+              />
+              <div className="flex flex-wrap gap-1.5">
+                {QUICK_BANKS.map((bank) => (
+                  <button
+                    key={bank}
+                    type="button"
+                    onClick={() => applyQuickBank(bank, "edit")}
+                    className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600 hover:border-teal-300 hover:text-teal-700 cursor-pointer"
+                  >
+                    {bank}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex gap-2">
+              {editingPaymentMember?.payment_info && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setPaymentDraft("")}
+                  className="shrink-0 text-slate-600"
+                >
+                  Hapus Info
+                </Button>
+              )}
+              <Button
+                type="submit"
+                className="flex-1"
+                disabled={isSavingPayment}
+              >
+                {isSavingPayment ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Menyimpan...
+                  </>
+                ) : (
+                  <>
+                    <Check className="h-4 w-4" />
+                    Simpan Info Rekening
+                  </>
+                )}
+              </Button>
+            </div>
           </form>
         </DialogContent>
       </Dialog>

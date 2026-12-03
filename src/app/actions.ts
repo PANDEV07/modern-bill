@@ -36,7 +36,9 @@ export async function createTripAction(input: {
   startDate: string;
   endDate: string;
   memberNames: string[];
-}): Promise<ActionResult<{ inviteCode: string; title: string; destination: string }>> {
+}): Promise<
+  ActionResult<{ inviteCode: string; title: string; destination: string }>
+> {
   try {
     const parsed = createTripSchema.safeParse(input);
     if (!parsed.success) {
@@ -74,19 +76,44 @@ export async function addTripMemberAction(input: {
   tripId: string;
   inviteCode: string;
   displayName: string;
+  paymentInfo?: string;
 }): Promise<ActionResult> {
   try {
     const clean = input.displayName.trim();
     if (clean.length < 1) {
       return { ok: false, error: "Nama anggota tidak boleh kosong." };
     }
-    await repo.addTripMember(input.tripId, clean);
+    await repo.addTripMember(input.tripId, clean, input.paymentInfo ?? "");
     revalidatePath(`/trip/${input.inviteCode}`);
     return { ok: true };
   } catch (err) {
     return {
       ok: false,
       error: err instanceof Error ? err.message : "Gagal menambah anggota.",
+    };
+  }
+}
+
+export async function updateMemberPaymentInfoAction(input: {
+  memberId: string;
+  inviteCode: string;
+  paymentInfo: string;
+}): Promise<ActionResult> {
+  try {
+    if (input.paymentInfo.length > 140) {
+      return {
+        ok: false,
+        error: "Info rekening maksimal 140 karakter.",
+      };
+    }
+    await repo.updateMemberPaymentInfo(input.memberId, input.paymentInfo);
+    revalidatePath(`/trip/${input.inviteCode}`);
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error:
+        err instanceof Error ? err.message : "Gagal menyimpan info rekening.",
     };
   }
 }
@@ -151,12 +178,13 @@ export async function scanReceiptAction(
   }
 }
 
-const createExpenseSchema = z.object({
+const expensePayloadSchema = z.object({
   tripId: z.string().min(1),
   inviteCode: z.string().min(1),
   paidByMemberId: z.string().min(1, "Pilih siapa yang menalangi"),
   title: z.string().min(1, "Nama pengeluaran wajib diisi").max(120),
   subtotal: z.number().min(0),
+  discountAmount: z.number().min(0).default(0),
   taxAmount: z.number().min(0),
   serviceAmount: z.number().min(0),
   totalAmount: z.number().positive("Total pengeluaran harus lebih dari Rp0"),
@@ -181,12 +209,13 @@ const createExpenseSchema = z.object({
     .min(1, "Minimal 1 anggota harus masuk dalam pembagian patungan"),
 });
 
-export async function saveExpenseAction(input: {
+export interface ExpenseActionInput {
   tripId: string;
   inviteCode: string;
   paidByMemberId: string;
   title: string;
   subtotal: number;
+  discountAmount?: number;
   taxAmount: number;
   serviceAmount: number;
   totalAmount: number;
@@ -203,9 +232,16 @@ export async function saveExpenseAction(input: {
     member_id: string;
     owed_amount: number;
   }[];
-}): Promise<ActionResult> {
+}
+
+export async function saveExpenseAction(
+  input: ExpenseActionInput
+): Promise<ActionResult> {
   try {
-    const parsed = createExpenseSchema.safeParse(input);
+    const parsed = expensePayloadSchema.safeParse({
+      ...input,
+      discountAmount: input.discountAmount ?? 0,
+    });
     if (!parsed.success) {
       return {
         ok: false,
@@ -220,6 +256,36 @@ export async function saveExpenseAction(input: {
     return {
       ok: false,
       error: err instanceof Error ? err.message : "Gagal menyimpan pengeluaran.",
+    };
+  }
+}
+
+export async function updateExpenseAction(
+  input: ExpenseActionInput & { expenseId: string }
+): Promise<ActionResult> {
+  try {
+    if (!input.expenseId) {
+      return { ok: false, error: "ID pengeluaran tidak ditemukan." };
+    }
+    const parsed = expensePayloadSchema.safeParse({
+      ...input,
+      discountAmount: input.discountAmount ?? 0,
+    });
+    if (!parsed.success) {
+      return {
+        ok: false,
+        error: parsed.error.issues[0]?.message ?? "Data pengeluaran tidak valid.",
+      };
+    }
+
+    await repo.updateExpense(input.expenseId, parsed.data);
+    revalidatePath(`/trip/${input.inviteCode}`);
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error:
+        err instanceof Error ? err.message : "Gagal memperbarui pengeluaran.",
     };
   }
 }

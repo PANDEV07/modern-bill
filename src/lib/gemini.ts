@@ -8,7 +8,9 @@ const MODEL_NAME = "gemini-2.5-flash";
 
 export function isGeminiConfigured(): boolean {
   const key = process.env.GEMINI_API_KEY;
-  return Boolean(key && key.trim().length > 10 && !key.includes("your-gemini-api-key"));
+  return Boolean(
+    key && key.trim().length > 10 && !key.includes("your-gemini-api-key")
+  );
 }
 
 function getGeminiClient(): GoogleGenAI {
@@ -32,15 +34,15 @@ Ekstrak semua informasi dari foto struk ini ke dalam format JSON terstruktur.
 
 Aturan penting:
 1. merchant_name: Nama restoran/toko/kafe yang tertera di struk (jika tidak terbaca, tulis "Struk Belanja").
-2. items: Daftar setiap menu/barang yang dibeli (JANGAN masukkan baris subtotal, tax, PB1, PPN, service charge, diskon total, atau grand total ke dalam items).
+2. items: Daftar setiap menu/barang yang dibeli (JANGAN masukkan baris subtotal, diskon/voucher, tax, PB1, PPN, service charge, atau grand total ke dalam items).
    - name: Nama item/menu.
    - qty: Jumlah item (angka positif, default 1 jika tidak tertulis).
    - price: HARGA SATUAN (unit price) dalam angka murni tanpa titik/koma pemisah ribuan (contoh: jika struk menulis "2x Nasi Goreng 70.000", maka qty = 2 dan price = 35000).
-   - Jika ada diskon spesifik pada item, kurangi langsung di harga item atau masukkan sebagai catatan, pastikan semua angka positif.
-3. tax: Total pajak (PPN / PB1 / Tax / VAT) dalam angka murni (0 jika tidak ada).
-4. service_charge: Total service charge / biaya layanan / tip dalam angka murni (0 jika tidak ada).
-5. total: Total akhir (Grand Total) pada struk dalam angka murni.
-6. Perhatikan format angka Indonesia (titik sebagai pemisah ribuan, misal 45.000 = 45000, bukan 45).`;
+3. discount: Total potongan diskon / voucher / promo dalam angka POSITIF (misal struk tertulis "-25.000", isi 25000; isi 0 jika tidak ada diskon).
+4. tax: Total pajak (PPN / PB1 / Tax / VAT) dalam angka murni (0 jika tidak ada).
+5. service_charge: Total service charge / biaya layanan / tip dalam angka murni (0 jika tidak ada).
+6. total: Total akhir (Grand Total) pada struk dalam angka murni.
+7. Perhatikan format angka Indonesia (titik sebagai pemisah ribuan, misal 45.000 = 45000, bukan 45).`;
 
   const response = await ai.models.generateContent({
     model: MODEL_NAME,
@@ -83,6 +85,11 @@ Aturan penting:
               required: ["name", "qty", "price"],
             },
           },
+          discount: {
+            type: Type.NUMBER,
+            description:
+              "Total potongan diskon/voucher/promo sebagai angka positif (0 jika tidak ada)",
+          },
           tax: {
             type: Type.NUMBER,
             description: "Total pajak (PPN/PB1/Tax), 0 jika tidak ada",
@@ -96,7 +103,14 @@ Aturan penting:
             description: "Grand total pembayaran pada struk",
           },
         },
-        required: ["merchant_name", "items", "tax", "service_charge", "total"],
+        required: [
+          "merchant_name",
+          "items",
+          "discount",
+          "tax",
+          "service_charge",
+          "total",
+        ],
       },
     },
   });
@@ -110,7 +124,9 @@ Aturan penting:
 
   const normalizedItems = Array.isArray(parsed.items)
     ? parsed.items
-        .filter((it) => it && typeof it.name === "string" && it.name.trim().length > 0)
+        .filter(
+          (it) => it && typeof it.name === "string" && it.name.trim().length > 0
+        )
         .map((it) => ({
           name: it.name.trim(),
           qty: Math.max(1, Number(it.qty) || 1),
@@ -118,6 +134,7 @@ Aturan penting:
         }))
     : [];
 
+  const discount = Math.abs(Math.round(Number(parsed.discount) || 0));
   const tax = Math.max(0, Math.round(Number(parsed.tax) || 0));
   const service_charge = Math.max(
     0,
@@ -129,12 +146,16 @@ Aturan penting:
   );
   const total = Math.max(
     0,
-    Math.round(Number(parsed.total) || computedSubtotal + tax + service_charge)
+    Math.round(
+      Number(parsed.total) ||
+        Math.max(0, computedSubtotal - discount + tax + service_charge)
+    )
   );
 
   return {
     merchant_name: parsed.merchant_name?.trim() || "Pengeluaran Struk",
     items: normalizedItems,
+    discount,
     tax,
     service_charge,
     total,
