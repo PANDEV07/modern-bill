@@ -1,71 +1,175 @@
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: Dose (deal 1/3, seed mobile-group-travel-split-bill-7588·438d3845·2026-12-05·r0) · redesign: full
+ * nav: sticky top bar with member strip and two-tab switcher · signature: receipt ledger with proportional split breakdown and one-tap settlement stub · states: default, loading, empty, error, settled · dose: white
+ * axes: light/grotesk-sans/chromatic-green · posture: committed · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V5 · weakest: R, cut decorative pills, hero gradient banner, and nested card layers down to one warm paper ledger */
 @import "tailwindcss";
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
-  --color-destructive-foreground: var(--destructive-foreground);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-}
+@import "./tokens.css";
+@import "./base.css" layer(base);
 
 :root {
-  --background: #f8fafc;
-  --foreground: #0f172a;
-  --card: #ffffff;
-  --card-foreground: #0f172a;
-  --popover: #ffffff;
-  --popover-foreground: #0f172a;
-  --primary: #0d9488;
-  --primary-foreground: #ffffff;
-  --secondary: #f1f5f9;
-  --secondary-foreground: #1e293b;
-  --muted: #f1f5f9;
-  --muted-foreground: #64748b;
-  --accent: #ccfbf1;
-  --accent-foreground: #115e59;
-  --destructive: #e11d48;
-  --destructive-foreground: #ffffff;
-  --border: #e2e8f0;
-  --input: #e2e8f0;
-  --ring: #0d9488;
-  --radius: 0.875rem;
+  --background: var(--color-paper);
+  --foreground: var(--color-ink);
+  --card: var(--color-paper-2);
+  --card-foreground: var(--color-ink);
+  --popover: var(--color-paper-2);
+  --popover-foreground: var(--color-ink);
+  --primary: var(--color-accent);
+  --primary-foreground: var(--color-accent-ink);
+  --secondary: var(--color-paper-3);
+  --secondary-foreground: var(--color-ink-2);
+  --muted: var(--color-paper-2);
+  --muted-foreground: var(--color-muted);
+  --destructive: var(--color-error);
+  --destructive-foreground: var(--color-accent-ink);
+  --border: var(--color-rule);
+  --input: var(--color-muted);
+  --ring: var(--color-focus);
+  --radius: var(--radius-card);
+  --surface-paper: var(--light);
+  --surface-error: color-mix(in oklab, var(--color-error) 8%, var(--color-paper));
+  --border-error: color-mix(in oklab, var(--color-error) 34%, var(--color-rule));
+  --surface-warn: color-mix(in oklab, var(--p-tue) 42%, var(--color-paper));
+  --border-warn: color-mix(in oklab, var(--p-tue) 72%, var(--color-ink));
 }
 
-* {
-  border-color: var(--border);
-}
+@layer base {
+  * {
+    border-color: var(--color-rule);
+  }
 
-html,
-body {
-  background-color: var(--background);
-  color: var(--foreground);
-  -webkit-tap-highlight-color: transparent;
+  body {
+    background-color: var(--color-paper);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.025'/%3E%3C/svg%3E");
+    color: var(--color-ink);
+    -webkit-tap-highlight-color: transparent;
+  }
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
-/* Safe area padding for iOS/Android bottom sheets */
 .pb-safe {
-  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  padding-bottom: max(var(--space-md), env(safe-area-inset-bottom));
+}
+
+/* Dose moulded controls: tactile 1px rim + 3px base rim, sinks 3px on press */
+.dose-btn-primary {
+  background: linear-gradient(var(--color-accent), var(--color-accent-deep));
+  color: var(--color-accent-ink);
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, var(--glint) 28%, transparent),
+    0 0 0 1px var(--color-accent-deep),
+    0 3px 0 var(--color-accent-deep);
+  transition: transform var(--dur-micro) var(--ease-out);
+}
+
+.dose-btn-primary:hover:not(:disabled) {
+  background: var(--color-accent-deep);
+}
+
+.dose-btn-primary:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, var(--glint) 20%, transparent),
+    0 0 0 1px var(--color-accent-deep);
+}
+
+.dose-btn-secondary {
+  background: var(--surface-paper);
+  color: var(--color-ink);
+  box-shadow:
+    inset 0 1px 0 var(--glint),
+    0 0 0 1px var(--color-rule),
+    0 3px 0 var(--color-rule);
+  transition: transform var(--dur-micro) var(--ease-out), background-color var(--dur-micro) var(--ease-out);
+}
+
+.dose-btn-secondary:hover:not(:disabled) {
+  background: var(--color-paper-2);
+}
+
+.dose-btn-secondary:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow:
+    inset 0 1px 0 var(--glint),
+    0 0 0 1px var(--color-rule);
+}
+
+/* Dose surfaces: commit to crisp defined hairline edges on warm paper */
+.dose-surface {
+  background: var(--surface-paper);
+  border: var(--rule-hair) solid var(--color-rule);
+  border-radius: var(--radius-card);
+}
+
+.dose-tray {
+  background: var(--color-paper-2);
+  border: var(--rule-hair) solid var(--color-rule);
+  border-radius: var(--radius-card);
+}
+
+.dose-receipt-stub {
+  background: var(--surface-paper);
+  border: var(--rule-hair) solid var(--color-rule);
+  border-radius: var(--radius-card);
+}
+
+.dose-ink-band {
+  background: var(--color-ink);
+  color: var(--color-paper);
+  border-radius: var(--radius-card);
+}
+
+.dose-notice-warn {
+  background: var(--surface-warn);
+  border: var(--rule-hair) solid var(--border-warn);
+  color: var(--color-ink);
+}
+
+.dose-notice-error {
+  background: var(--surface-error);
+  border: var(--rule-hair) solid var(--border-error);
+  color: var(--color-ink);
+}
+
+.dose-overlay {
+  background: color-mix(in oklab, var(--color-ink) 48%, transparent);
+}
+
+/* Dose 7-day translucent plastic tints for guest member chips */
+.member-tint-0 {
+  background: color-mix(in oklab, var(--p-thu) 55%, var(--surface-paper));
+  border-color: color-mix(in oklab, var(--p-thu) 80%, var(--color-rule));
+  color: var(--color-ink);
+}
+.member-tint-1 {
+  background: color-mix(in oklab, var(--p-tue) 55%, var(--surface-paper));
+  border-color: color-mix(in oklab, var(--p-tue) 80%, var(--color-rule));
+  color: var(--color-ink);
+}
+.member-tint-2 {
+  background: color-mix(in oklab, var(--p-fri) 55%, var(--surface-paper));
+  border-color: color-mix(in oklab, var(--p-fri) 80%, var(--color-rule));
+  color: var(--color-ink);
+}
+.member-tint-3 {
+  background: color-mix(in oklab, var(--p-mon) 55%, var(--surface-paper));
+  border-color: color-mix(in oklab, var(--p-mon) 80%, var(--color-rule));
+  color: var(--color-ink);
+}
+.member-tint-4 {
+  background: color-mix(in oklab, var(--p-sat) 55%, var(--surface-paper));
+  border-color: color-mix(in oklab, var(--p-sat) 80%, var(--color-rule));
+  color: var(--color-ink);
+}
+.member-tint-5 {
+  background: color-mix(in oklab, var(--p-wed) 60%, var(--surface-paper));
+  border-color: color-mix(in oklab, var(--p-wed) 80%, var(--color-rule));
+  color: var(--color-ink);
+}
+.member-tint-6 {
+  background: color-mix(in oklab, var(--p-sun) 55%, var(--surface-paper));
+  border-color: color-mix(in oklab, var(--p-sun) 80%, var(--color-rule));
+  color: var(--color-ink);
 }

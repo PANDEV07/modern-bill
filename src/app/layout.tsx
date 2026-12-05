@@ -3,16 +3,16 @@ import { Toaster } from "sonner";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "BagiJalan — Smart Itinerary & AI Split-Bill Liburan Grup",
+  title: "BagiJalan: Patungan Struk AI dan Jadwal Liburan Grup",
   description:
-    "Scan foto struk pakai AI, hitung patungan plus pajak proporsional otomatis, ringkas transfer ke WhatsApp, dan susun jadwal liburan harian.",
+    "Scan foto struk pakai AI, hitung patungan plus pajak dan diskon proporsional otomatis, salin ringkasan ke WhatsApp, dan susun jadwal liburan harian.",
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,
-  themeColor: "#0d9488",
+  themeColor: "#f6f4ee",
 };
 
 export default function RootLayout({
@@ -30,17 +30,16 @@ export default function RootLayout({
           crossOrigin="anonymous"
         />
         <link
-          href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@700&family=Instrument+Sans:wght@400;500&family=DM+Mono:wght@400;500&display=swap"
           rel="stylesheet"
         />
       </head>
-      <body className="min-h-dvh bg-slate-50 font-sans text-slate-900 antialiased selection:bg-teal-100 selection:text-teal-900">
+      <body className="min-h-dvh bg-paper font-body text-ink antialiased">
         {children}
         <Toaster
           position="top-center"
-          richColors
           toastOptions={{
-            className: "rounded-2xl font-sans text-sm",
+            className: "rounded-card font-body text-sm border border-rule bg-paper text-ink",
           }}
         />
       </body>

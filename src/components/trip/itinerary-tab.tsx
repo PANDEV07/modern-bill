@@ -58,7 +58,6 @@ export function ItineraryTab({
   const [aiModalOpen, setAiModalOpen] = useState(false);
   const [manualModalOpen, setManualModalOpen] = useState(false);
 
-  // AI Smart Itinerary state
   const [wishlistText, setWishlistText] = useState("");
   const [pace, setPace] = useState<"santai" | "seimbang" | "padat">("seimbang");
   const [replaceExisting, setReplaceExisting] = useState(true);
@@ -68,7 +67,6 @@ export function ItineraryTab({
   const [isGenerating, startGenerateTransition] = useTransition();
   const [isSavingAI, startSaveAITransition] = useTransition();
 
-  // Manual add state
   const [manualDay, setManualDay] = useState(1);
   const [manualTimeSlot, setManualTimeSlot] = useState("09:00 - 11:00");
   const [manualPlace, setManualPlace] = useState("");
@@ -96,7 +94,9 @@ export function ItineraryTab({
   }, [daysList, itinerary]);
 
   const visibleDays =
-    selectedDay === "all" ? daysList : daysList.filter((d) => d === selectedDay);
+    selectedDay === "all"
+      ? daysList
+      : daysList.filter((d) => d === selectedDay);
 
   function handleGenerateAI(e: React.FormEvent) {
     e.preventDefault();
@@ -121,7 +121,6 @@ export function ItineraryTab({
       }
 
       setAiPreview(res.data);
-      toast.success("Jadwal berhasil disusun AI! Cek lalu klik Simpan.");
     });
   }
 
@@ -141,7 +140,6 @@ export function ItineraryTab({
         return;
       }
 
-      toast.success("Smart Itinerary berhasil disimpan!");
       setAiPreview(null);
       setWishlistText("");
       setAiModalOpen(false);
@@ -171,7 +169,6 @@ export function ItineraryTab({
         return;
       }
 
-      toast.success("Aktivitas ditambahkan ke jadwal!");
       setManualPlace("");
       setManualNotes("");
       setManualModalOpen(false);
@@ -191,7 +188,6 @@ export function ItineraryTab({
         toast.error(res.error ?? "Gagal menghapus aktivitas.");
         return;
       }
-      toast.success("Aktivitas dihapus.");
       router.refresh();
     });
   }
@@ -200,28 +196,30 @@ export function ItineraryTab({
     <div className="space-y-4">
       {/* Action Header: AI Smart Itinerary + Manual Add */}
       <div className="flex gap-2.5">
-        <button
+        <Button
           type="button"
+          size="lg"
           onClick={() => {
             setAiPreview(null);
             setAiModalOpen(true);
           }}
-          className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 px-4 py-3.5 text-sm font-extrabold text-white shadow-md shadow-amber-500/20 transition-all hover:from-amber-600 hover:to-orange-600 active:scale-[0.98] cursor-pointer"
+          className="flex-1"
         >
-          <Sparkles className="h-4 w-4" />
-          Susun Otomatis dengan AI
-        </button>
+          <Sparkles className="h-4 w-4" aria-hidden="true" />
+          Susun otomatis AI
+        </Button>
 
         <Button
           type="button"
           variant="outline"
+          size="lg"
           onClick={() => {
             setManualDay(selectedDay === "all" ? 1 : selectedDay);
             setManualModalOpen(true);
           }}
-          className="h-auto shrink-0 rounded-2xl px-3.5"
+          className="shrink-0"
         >
-          <Plus className="h-4 w-4" />
+          <Plus className="h-4 w-4" aria-hidden="true" />
           Manual
         </Button>
       </div>
@@ -232,13 +230,13 @@ export function ItineraryTab({
           type="button"
           onClick={() => setSelectedDay("all")}
           className={cn(
-            "shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-bold transition-colors cursor-pointer",
+            "shrink-0 whitespace-nowrap rounded-pill border px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer",
             selectedDay === "all"
-              ? "border-teal-600 bg-teal-600 text-white"
-              : "border-slate-200 bg-white text-slate-600 hover:border-teal-300"
+              ? "border-accent-deep bg-accent text-accent-ink"
+              : "border-rule bg-paper text-ink-2 hover:border-accent"
           )}
         >
-          Semua ({dayCount} Hari)
+          Semua ({dayCount} hari)
         </button>
         {daysList.map((day) => {
           const count = (groupedByDay.get(day) ?? []).length;
@@ -248,15 +246,15 @@ export function ItineraryTab({
               type="button"
               onClick={() => setSelectedDay(day)}
               className={cn(
-                "shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-bold transition-colors cursor-pointer",
+                "shrink-0 whitespace-nowrap rounded-pill border px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer",
                 selectedDay === day
-                  ? "border-teal-600 bg-teal-600 text-white"
-                  : "border-slate-200 bg-white text-slate-600 hover:border-teal-300"
+                  ? "border-accent-deep bg-accent text-accent-ink"
+                  : "border-rule bg-paper text-ink-2 hover:border-accent"
               )}
             >
               Hari {day}
               {count > 0 && (
-                <span className="ml-1 opacity-75">({count})</span>
+                <span className="ml-1 font-outlier opacity-80">({count})</span>
               )}
             </button>
           );
@@ -265,34 +263,28 @@ export function ItineraryTab({
 
       {/* Empty State */}
       {itinerary.length === 0 ? (
-        <Card>
-          <CardContent className="flex flex-col items-center justify-center space-y-3 py-10 text-center">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-600">
-              <CalendarRange className="h-6 w-6" />
-            </div>
-            <div className="space-y-1">
-              <p className="text-sm font-bold text-slate-900">
-                Jadwal Liburan Belum Disusun
-              </p>
-              <p className="mx-auto max-w-xs text-xs leading-relaxed text-slate-500">
-                Ketik saja tempat wisata &amp; kuliner incaran di{" "}
-                <strong>{trip.destination}</strong> — AI Gemini akan menyusunnya
-                jadi rute harian lengkap dengan jam.
-              </p>
-            </div>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setAiModalOpen(true)}
-              className="border-amber-300 text-amber-800 hover:bg-amber-50"
-            >
-              <Sparkles className="h-4 w-4 text-amber-500" />
-              Coba Susun dengan AI
-            </Button>
-          </CardContent>
-        </Card>
+        <div className="dose-tray flex flex-col items-center justify-center space-y-3 px-5 py-10 text-center">
+          <CalendarRange className="h-6 w-6 text-muted" aria-hidden="true" />
+          <div className="space-y-1">
+            <p className="text-sm font-medium text-ink">
+              Jadwal liburan belum disusun
+            </p>
+            <p className="mx-auto max-w-xs text-xs leading-relaxed text-muted">
+              Ketik daftar tempat wisata dan kuliner incaran di{" "}
+              <span className="font-medium text-ink-2">{trip.destination}</span>{" "}
+              agar AI menyusunnya menjadi rute harian lengkap dengan jam.
+            </p>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setAiModalOpen(true)}
+          >
+            <Sparkles className="h-4 w-4 text-accent" aria-hidden="true" />
+            Susun dengan AI
+          </Button>
+        </div>
       ) : (
-        /* Day-by-Day Timeline */
         <div className="space-y-5">
           {visibleDays.map((day) => {
             const items = groupedByDay.get(day) ?? [];
@@ -302,11 +294,11 @@ export function ItineraryTab({
               <section key={day} className="space-y-2.5">
                 <div className="flex items-center justify-between px-1">
                   <div className="flex items-center gap-2">
-                    <span className="flex h-7 items-center rounded-lg bg-teal-600 px-2.5 text-xs font-extrabold text-white">
+                    <span className="rounded-input bg-ink px-2.5 py-1 font-display text-xs font-bold text-paper">
                       Hari {day}
                     </span>
                     {dateLabel && (
-                      <span className="text-xs font-semibold text-slate-500">
+                      <span className="font-outlier text-xs text-muted">
                         {dateLabel}
                       </span>
                     )}
@@ -317,38 +309,41 @@ export function ItineraryTab({
                       setManualDay(day);
                       setManualModalOpen(true);
                     }}
-                    className="inline-flex items-center gap-1 text-xs font-bold text-teal-700 hover:underline cursor-pointer"
+                    className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-medium text-accent hover:underline cursor-pointer"
                   >
-                    <Plus className="h-3.5 w-3.5" />
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                     Tambah
                   </button>
                 </div>
 
                 {items.length === 0 ? (
-                  <div className="rounded-2xl border border-dashed border-slate-200 bg-white/70 px-4 py-4 text-center text-xs text-slate-400">
+                  <div className="rounded-card border border-dashed border-rule bg-paper-2 px-4 py-4 text-center text-xs text-muted">
                     Belum ada agenda untuk Hari {day}.
                   </div>
                 ) : (
                   <div className="space-y-2.5">
                     {items.map((item) => (
-                      <Card key={item.id} className="overflow-hidden">
+                      <Card key={item.id}>
                         <CardContent className="p-3.5">
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0 flex-1 space-y-1">
                               {item.time_slot && (
                                 <Badge
                                   variant="secondary"
-                                  className="border-teal-100 bg-teal-50/70 text-[11px] text-teal-800"
+                                  className="font-outlier text-[11px]"
                                 >
-                                  <Clock className="h-3 w-3" />
+                                  <Clock
+                                    className="h-3 w-3 text-accent"
+                                    aria-hidden="true"
+                                  />
                                   {item.time_slot}
                                 </Badge>
                               )}
-                              <h3 className="text-sm font-bold text-slate-900">
+                              <h3 className="font-display text-sm font-bold text-ink">
                                 {item.place_name}
                               </h3>
                               {item.notes && (
-                                <p className="text-xs leading-relaxed text-slate-600">
+                                <p className="text-xs leading-relaxed text-ink-2">
                                   {item.notes}
                                 </p>
                               )}
@@ -361,24 +356,33 @@ export function ItineraryTab({
                                 )}`}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-teal-50 hover:text-teal-700"
+                                className="flex h-8 w-8 items-center justify-center rounded-input text-muted transition-colors hover:bg-paper-2 hover:text-accent"
                                 title="Buka di Google Maps"
                                 aria-label="Buka di Google Maps"
                               >
-                                <ExternalLink className="h-4 w-4" />
+                                <ExternalLink
+                                  className="h-4 w-4"
+                                  aria-hidden="true"
+                                />
                               </a>
                               <button
                                 type="button"
                                 disabled={deletingId === item.id}
                                 onClick={() => handleDeleteItem(item.id)}
-                                className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                                className="flex h-8 w-8 items-center justify-center rounded-input text-muted transition-colors hover:bg-paper-2 hover:text-error disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
                                 title="Hapus agenda"
                                 aria-label="Hapus agenda"
                               >
                                 {deletingId === item.id ? (
-                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                  <Loader2
+                                    className="h-3.5 w-3.5 motion-safe:animate-spin"
+                                    aria-hidden="true"
+                                  />
                                 ) : (
-                                  <Trash2 className="h-4 w-4" />
+                                  <Trash2
+                                    className="h-4 w-4"
+                                    aria-hidden="true"
+                                  />
                                 )}
                               </button>
                             </div>
@@ -399,13 +403,12 @@ export function ItineraryTab({
         <DialogContent className="p-0">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <Sparkles className="h-5 w-5 text-amber-500" />
-              Susun Jadwal Otomatis dengan AI
+              <Sparkles className="h-5 w-5 text-accent" aria-hidden="true" />
+              Susun jadwal otomatis dengan AI
             </DialogTitle>
             <DialogDescription>
               Ketik daftar tempat atau kuliner incaran di {trip.destination} (
-              {dayCount} hari) — Gemini AI akan mengelompokkan rute dan estimasi
-              jamnya.
+              {dayCount} hari) agar AI mengelompokkan rute dan estimasi jamnya.
             </DialogDescription>
           </DialogHeader>
 
@@ -415,24 +418,27 @@ export function ItineraryTab({
               className="space-y-4 overflow-y-auto p-5 pb-safe"
             >
               {!geminiConfigured && (
-                <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                <div className="dose-notice-warn flex items-start gap-2 rounded-card px-3.5 py-2.5 text-xs">
+                  <AlertCircle
+                    className="mt-0.5 h-4 w-4 shrink-0 text-ink-2"
+                    aria-hidden="true"
+                  />
                   <span>
-                    <strong>GEMINI_API_KEY</strong> belum diisi di{" "}
-                    <code>.env.local</code>. Isi API key untuk menggunakan
-                    penyusun jadwal otomatis AI.
+                    <code className="font-outlier">GEMINI_API_KEY</code> belum
+                    diisi di <code className="font-outlier">.env.local</code>.
+                    Isi API key untuk memakai penyusun jadwal otomatis AI.
                   </span>
                 </div>
               )}
 
               <div className="space-y-1.5">
                 <Label htmlFor="wishlist-input">
-                  Daftar Tempat / Kuliner Incaran
+                  Daftar tempat atau kuliner incaran
                 </Label>
                 <Textarea
                   id="wishlist-input"
                   rows={5}
-                  placeholder={`Contoh untuk ${trip.destination}:\n• Kopi Klotok / Bebek Tepi Sawah\n• Pantai Melasti sunset\n• Ubud Monkey Forest & Tegalalang\n• Makan seafood Jimbaran\n• Belanja oleh-oleh Krisna`}
+                  placeholder={`Contoh untuk ${trip.destination}:\n- Bebek Tepi Sawah\n- Pantai Melasti sunset\n- Ubud Monkey Forest dan Tegalalang\n- Makan seafood Jimbaran`}
                   value={wishlistText}
                   onChange={(e) => setWishlistText(e.target.value)}
                   required
@@ -440,7 +446,7 @@ export function ItineraryTab({
               </div>
 
               <div className="space-y-1.5">
-                <Label>Gaya Liburan</Label>
+                <Label>Gaya liburan</Label>
                 <div className="grid grid-cols-3 gap-2">
                   {(
                     [
@@ -454,10 +460,10 @@ export function ItineraryTab({
                       type="button"
                       onClick={() => setPace(option.id)}
                       className={cn(
-                        "rounded-xl border py-2 text-xs font-bold transition-colors cursor-pointer",
+                        "whitespace-nowrap rounded-input border py-2 text-xs font-medium transition-colors cursor-pointer",
                         pace === option.id
-                          ? "border-teal-600 bg-teal-50 text-teal-800"
-                          : "border-slate-200 bg-white text-slate-600"
+                          ? "border-accent bg-accent-soft text-ink"
+                          : "border-rule bg-paper text-ink-2"
                       )}
                     >
                       {option.label}
@@ -467,12 +473,12 @@ export function ItineraryTab({
               </div>
 
               {itinerary.length > 0 && (
-                <label className="flex items-center gap-2 text-xs text-slate-600 cursor-pointer">
+                <label className="flex items-center gap-2 text-xs text-ink-2 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={replaceExisting}
                     onChange={(e) => setReplaceExisting(e.target.checked)}
-                    className="h-4 w-4 rounded accent-teal-600"
+                    className="h-4 w-4 rounded accent-accent"
                   />
                   Ganti jadwal lama dengan hasil susunan AI yang baru
                 </label>
@@ -482,17 +488,20 @@ export function ItineraryTab({
                 type="submit"
                 size="lg"
                 disabled={isGenerating || !wishlistText.trim()}
-                className="w-full bg-amber-500 text-white hover:bg-amber-600"
+                className="w-full"
               >
                 {isGenerating ? (
                   <>
-                    <Loader2 className="h-5 w-5 animate-spin" />
-                    Gemini AI Sedang Menyusun Rute...
+                    <Loader2
+                      className="h-4 w-4 motion-safe:animate-spin"
+                      aria-hidden="true"
+                    />
+                    Menyusun rute…
                   </>
                 ) : (
                   <>
-                    <Sparkles className="h-5 w-5" />
-                    Susun Jadwal {dayCount} Hari
+                    <Sparkles className="h-4 w-4" aria-hidden="true" />
+                    Susun jadwal {dayCount} hari
                   </>
                 )}
               </Button>
@@ -501,15 +510,15 @@ export function ItineraryTab({
             <>
               <div className="flex-1 space-y-3 overflow-y-auto px-5 py-4">
                 <div className="flex items-center justify-between">
-                  <p className="text-xs font-bold text-slate-600">
-                    Pratinjau Jadwal AI ({aiPreview.length} aktivitas)
+                  <p className="text-xs font-medium text-ink-2">
+                    Pratinjau jadwal AI ({aiPreview.length} aktivitas)
                   </p>
                   <button
                     type="button"
                     onClick={() => setAiPreview(null)}
-                    className="text-xs font-bold text-teal-600 hover:underline cursor-pointer"
+                    className="whitespace-nowrap text-xs font-medium text-accent hover:underline cursor-pointer"
                   >
-                    Ubah Daftar
+                    Ubah daftar
                   </button>
                 </div>
 
@@ -517,28 +526,28 @@ export function ItineraryTab({
                   {aiPreview.map((entry, idx) => (
                     <div
                       key={`${entry.day_number}-${idx}`}
-                      className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-xs"
+                      className="rounded-card border border-rule bg-paper-2 p-3 text-xs"
                     >
                       <div className="mb-1 flex items-center gap-2">
-                        <Badge variant="default" className="text-[10px]">
+                        <Badge variant="default" className="text-[11px]">
                           Hari {entry.day_number}
                         </Badge>
-                        <span className="font-semibold text-teal-800">
+                        <span className="font-outlier font-medium text-ink-2">
                           {entry.time_slot}
                         </span>
                       </div>
-                      <p className="text-sm font-bold text-slate-900">
+                      <p className="font-display text-sm font-bold text-ink">
                         {entry.place_name}
                       </p>
                       {entry.notes && (
-                        <p className="mt-0.5 text-slate-600">{entry.notes}</p>
+                        <p className="mt-0.5 text-ink-2">{entry.notes}</p>
                       )}
                     </div>
                   ))}
                 </div>
               </div>
 
-              <div className="border-t border-slate-200 bg-white px-5 py-3.5 pb-safe">
+              <div className="border-t border-rule bg-paper px-5 py-3.5 pb-safe">
                 <Button
                   type="button"
                   size="lg"
@@ -548,13 +557,16 @@ export function ItineraryTab({
                 >
                   {isSavingAI ? (
                     <>
-                      <Loader2 className="h-5 w-5 animate-spin" />
-                      Menyimpan Jadwal...
+                      <Loader2
+                        className="h-4 w-4 motion-safe:animate-spin"
+                        aria-hidden="true"
+                      />
+                      Menyimpan jadwal…
                     </>
                   ) : (
                     <>
-                      <Check className="h-5 w-5" />
-                      Simpan Jadwal ke Ruang Trip
+                      <Check className="h-4 w-4" aria-hidden="true" />
+                      Simpan jadwal ke trip
                     </>
                   )}
                 </Button>
@@ -569,8 +581,8 @@ export function ItineraryTab({
         <DialogContent>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <MapPin className="h-4 w-4 text-teal-600" />
-              Tambah Aktivitas Manual
+              <MapPin className="h-4 w-4 text-accent" aria-hidden="true" />
+              Tambah aktivitas manual
             </DialogTitle>
             <DialogDescription>
               Tambahkan destinasi, kuliner, atau catatan kegiatan ke jadwal.
@@ -579,12 +591,12 @@ export function ItineraryTab({
           <form onSubmit={handleAddManual} className="space-y-4 p-5 pb-safe">
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="manual-day">Hari Ke</Label>
+                <Label htmlFor="manual-day">Hari ke</Label>
                 <select
                   id="manual-day"
                   value={manualDay}
                   onChange={(e) => setManualDay(Number(e.target.value))}
-                  className="flex h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-900 focus:border-teal-500 focus:outline-none"
+                  className="flex h-11 w-full rounded-input border border-muted bg-paper px-3 text-sm font-medium text-ink focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2"
                 >
                   {daysList.map((d) => (
                     <option key={d} value={d}>
@@ -594,10 +606,11 @@ export function ItineraryTab({
                 </select>
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="manual-time">Estimasi Jam</Label>
+                <Label htmlFor="manual-time">Estimasi jam</Label>
                 <Input
                   id="manual-time"
                   placeholder="09:00 - 11:00"
+                  className="font-outlier"
                   value={manualTimeSlot}
                   onChange={(e) => setManualTimeSlot(e.target.value)}
                 />
@@ -605,7 +618,7 @@ export function ItineraryTab({
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="manual-place">Nama Tempat / Aktivitas</Label>
+              <Label htmlFor="manual-place">Nama tempat atau aktivitas</Label>
               <Input
                 id="manual-place"
                 placeholder="Contoh: Pantai Pandawa / Warung Mak Beng"
@@ -616,11 +629,11 @@ export function ItineraryTab({
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="manual-notes">Catatan (Opsional)</Label>
+              <Label htmlFor="manual-notes">Catatan (opsional)</Label>
               <Textarea
                 id="manual-notes"
                 rows={2}
-                placeholder="Contoh: Datang pagi biar tidak antre, bawa baju ganti"
+                placeholder="Contoh: Datang pagi agar tidak antre"
                 value={manualNotes}
                 onChange={(e) => setManualNotes(e.target.value)}
               />
@@ -633,13 +646,16 @@ export function ItineraryTab({
             >
               {isSavingManual ? (
                 <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Menyimpan...
+                  <Loader2
+                    className="h-4 w-4 motion-safe:animate-spin"
+                    aria-hidden="true"
+                  />
+                  Menyimpan…
                 </>
               ) : (
                 <>
-                  <Plus className="h-4 w-4" />
-                  Simpan ke Jadwal
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  Simpan ke jadwal
                 </>
               )}
             </Button>

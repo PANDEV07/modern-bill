@@ -51,12 +51,12 @@ export function formatDateRange(startDate: string, endDate: string): string {
   const sameYear = s.getFullYear() === e.getFullYear();
   const sameMonth = sameYear && s.getMonth() === e.getMonth();
   if (sameMonth) {
-    return `${s.getDate()}–${e.getDate()} ${new Intl.DateTimeFormat("id-ID", {
+    return `${s.getDate()}-${e.getDate()} ${new Intl.DateTimeFormat("id-ID", {
       month: "short",
       year: "numeric",
     }).format(e)}`;
   }
-  return `${formatShortDate(startDate)} – ${formatShortDate(endDate)} ${e.getFullYear()}`;
+  return `${formatShortDate(startDate)} - ${formatShortDate(endDate)} ${e.getFullYear()}`;
 }
 
 export function getTripDayCount(startDate: string, endDate: string): number {
@@ -79,19 +79,18 @@ export function getDayDateLabel(startDate: string, dayNumber: number): string {
   }).format(s);
 }
 
-const AVATAR_COLORS = [
-  "bg-teal-100 text-teal-800 border-teal-200",
-  "bg-amber-100 text-amber-800 border-amber-200",
-  "bg-sky-100 text-sky-800 border-sky-200",
-  "bg-rose-100 text-rose-800 border-rose-200",
-  "bg-violet-100 text-violet-800 border-violet-200",
-  "bg-emerald-100 text-emerald-800 border-emerald-200",
-  "bg-orange-100 text-orange-800 border-orange-200",
-  "bg-indigo-100 text-indigo-800 border-indigo-200",
+const MEMBER_TINT_CLASSES = [
+  "member-tint-0",
+  "member-tint-1",
+  "member-tint-2",
+  "member-tint-3",
+  "member-tint-4",
+  "member-tint-5",
+  "member-tint-6",
 ];
 
 export function getMemberColor(index: number): string {
-  return AVATAR_COLORS[index % AVATAR_COLORS.length];
+  return MEMBER_TINT_CLASSES[index % MEMBER_TINT_CLASSES.length];
 }
 
 export function getInitials(name: string): string {

@@ -42,7 +42,16 @@ import {
 } from "@/lib/utils";
 
 const RECENT_TRIPS_KEY = "bagijalan_recent_trips";
-const QUICK_BANKS = ["BCA", "Mandiri", "BRI", "BNI", "SeaBank", "GoPay", "DANA", "OVO"];
+const QUICK_BANKS = [
+  "BCA",
+  "Mandiri",
+  "BRI",
+  "BNI",
+  "SeaBank",
+  "GoPay",
+  "DANA",
+  "OVO",
+];
 
 interface TripWorkspaceProps {
   workspace: TripWorkspaceData;
@@ -62,7 +71,6 @@ export function TripWorkspace({
   const [newMemberPayment, setNewMemberPayment] = useState("");
   const [isPendingMember, startMemberTransition] = useTransition();
 
-  // Edit member payment info modal state
   const [editingPaymentMember, setEditingPaymentMember] =
     useState<TripMember | null>(null);
   const [paymentDraft, setPaymentDraft] = useState("");
@@ -104,20 +112,20 @@ export function TripWorkspace({
 
   async function handleCopyInvite() {
     const url = getShareUrl();
-    const message = `Yuk gabung ruang trip *${trip.title}* (${trip.destination}) buat catat patungan & jadwal bareng:\n${url}`;
+    const message = `Gabung ruang trip ${trip.title} (${trip.destination}) untuk patungan dan jadwal:\n${url}`;
     try {
       await navigator.clipboard.writeText(message);
       setCopiedLink(true);
-      toast.success("Link undangan WA tersalin!");
+      toast.success("Tautan undangan tersalin.");
       setTimeout(() => setCopiedLink(false), 2000);
     } catch {
-      toast.error("Gagal menyalin link. Salin URL langsung dari browser.");
+      toast.error("Gagal menyalin tautan. Salin URL langsung dari browser.");
     }
   }
 
   function handleShareWhatsApp() {
     const url = getShareUrl();
-    const message = `Yuk gabung ruang trip *${trip.title}* (${trip.destination}) buat catat patungan & jadwal bareng:\n${url}`;
+    const message = `Gabung ruang trip ${trip.title} (${trip.destination}) untuk patungan dan jadwal:\n${url}`;
     window.open(
       `https://wa.me/?text=${encodeURIComponent(message)}`,
       "_blank",
@@ -143,7 +151,6 @@ export function TripWorkspace({
         return;
       }
 
-      toast.success(`${name} ditambahkan ke grup!`);
       setNewMemberName("");
       setNewMemberPayment("");
       setAddMemberOpen(false);
@@ -172,11 +179,6 @@ export function TripWorkspace({
         return;
       }
 
-      toast.success(
-        paymentDraft.trim()
-          ? `Info rekening ${editingPaymentMember.display_name} disimpan!`
-          : `Info rekening ${editingPaymentMember.display_name} dikosongkan.`
-      );
       setEditingPaymentMember(null);
       router.refresh();
     });
@@ -185,7 +187,9 @@ export function TripWorkspace({
   function applyQuickBank(bank: string, target: "edit" | "new") {
     const current = target === "edit" ? paymentDraft : newMemberPayment;
     const trimmed = current.trim();
-    const next = trimmed ? `${bank} ${trimmed.replace(/^[A-Za-z]+\s+/, "")}` : `${bank} `;
+    const next = trimmed
+      ? `${bank} ${trimmed.replace(/^[A-Za-z]+\s+/, "")}`
+      : `${bank} `;
     if (target === "edit") {
       setPaymentDraft(next);
     } else {
@@ -194,35 +198,38 @@ export function TripWorkspace({
   }
 
   return (
-    <div className="min-h-dvh bg-slate-50 pb-16">
-      {/* Top Sticky Header */}
-      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur-md">
+    <div className="min-h-dvh bg-paper pb-16">
+      {/* Top Sticky Bar */}
+      <header className="sticky top-0 z-30 border-b border-rule bg-paper">
         <div className="mx-auto max-w-lg px-4 py-3">
           <div className="flex items-start justify-between gap-2">
             <div className="flex min-w-0 items-start gap-2.5">
               <Link
                 href="/"
-                className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-100"
+                className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-input border border-rule bg-paper-2 text-ink-2 transition-colors hover:bg-paper-3 hover:text-ink"
                 aria-label="Kembali ke beranda"
               >
-                <ArrowLeft className="h-4 w-4" />
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
               </Link>
               <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <h1 className="truncate text-base font-extrabold tracking-tight text-slate-900">
+                <div className="flex items-center gap-2">
+                  <h1 className="truncate font-display text-lg font-bold tracking-tight text-ink">
                     {trip.title}
                   </h1>
                   {storageMode === "local" && (
-                    <span className="shrink-0 rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
+                    <span className="shrink-0 rounded-input border border-rule bg-paper-3 px-1.5 py-0.5 text-[11px] font-medium text-ink-2">
                       Lokal
                     </span>
                   )}
                 </div>
-                <p className="flex items-center gap-1.5 text-xs text-slate-500">
-                  <MapPin className="h-3 w-3 shrink-0 text-teal-600" />
+                <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted">
+                  <MapPin
+                    className="h-3 w-3 shrink-0 text-accent"
+                    aria-hidden="true"
+                  />
                   <span className="truncate">{trip.destination}</span>
-                  <span>•</span>
-                  <span className="shrink-0">
+                  <span aria-hidden="true">,</span>
+                  <span className="shrink-0 font-outlier">
                     {formatDateRange(trip.start_date, trip.end_date)}
                   </span>
                 </p>
@@ -235,60 +242,64 @@ export function TripWorkspace({
                 size="sm"
                 onClick={handleCopyInvite}
                 className="h-9 px-2.5"
-                title="Salin link undangan"
+                title="Salin tautan undangan"
               >
                 {copiedLink ? (
-                  <Check className="h-3.5 w-3.5 text-emerald-600" />
+                  <Check
+                    className="h-3.5 w-3.5 text-accent"
+                    aria-hidden="true"
+                  />
                 ) : (
-                  <Copy className="h-3.5 w-3.5" />
+                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                 )}
-                <span className="font-mono text-xs">{trip.invite_code}</span>
+                <span className="font-outlier text-xs">{trip.invite_code}</span>
               </Button>
               <Button
-                variant="whatsapp"
+                variant="default"
                 size="icon"
                 onClick={handleShareWhatsApp}
-                className="h-9 w-9 rounded-lg"
+                className="h-9 w-9"
                 title="Bagikan ke WhatsApp"
                 aria-label="Bagikan ke WhatsApp"
               >
-                <Share2 className="h-4 w-4" />
+                <Share2 className="h-4 w-4" aria-hidden="true" />
               </Button>
             </div>
           </div>
 
-          {/* Members Strip (tap any member to add/edit bank or e-wallet info) */}
+          {/* Members Strip */}
           <div className="mt-3 flex items-center gap-1.5 overflow-x-auto pb-0.5">
             {members.map((member, idx) => (
               <button
                 key={member.id}
                 type="button"
+                disabled={isSavingPayment}
                 onClick={() => openPaymentEditor(member)}
                 title={
                   member.payment_info
                     ? `Rekening: ${member.payment_info} (klik untuk edit)`
-                    : `Tambah info rekening / e-wallet ${member.display_name}`
+                    : `Tambah info rekening atau e-wallet ${member.display_name}`
                 }
                 className={cn(
-                  "inline-flex shrink-0 items-center gap-1 rounded-full border py-0.5 pl-1 pr-2 text-[11px] font-semibold transition-all hover:brightness-95 active:scale-95 cursor-pointer",
+                  "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-pill border py-1 pl-1 pr-2.5 text-xs font-medium transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer",
                   getMemberColor(idx)
                 )}
               >
-                <span className="flex h-4 w-4 items-center justify-center rounded-full bg-white/85 text-[9px] font-bold">
+                <span className="flex h-4 w-4 items-center justify-center rounded-pill bg-paper font-outlier text-[9px] font-medium text-ink">
                   {getInitials(member.display_name)}
                 </span>
                 {member.display_name}
                 {member.payment_info && (
-                  <CreditCard className="h-3 w-3 opacity-80" />
+                  <CreditCard className="h-3 w-3 text-ink-2" aria-hidden="true" />
                 )}
               </button>
             ))}
             <button
               type="button"
               onClick={() => setAddMemberOpen(true)}
-              className="inline-flex shrink-0 items-center gap-1 rounded-full border border-dashed border-slate-300 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-slate-600 transition-colors hover:border-teal-400 hover:text-teal-700 cursor-pointer"
+              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-pill border border-dashed border-muted bg-paper px-2.5 py-1 text-xs font-medium text-ink-2 transition-colors hover:border-accent hover:text-accent cursor-pointer"
             >
-              <UserPlus className="h-3 w-3" />
+              <UserPlus className="h-3 w-3" aria-hidden="true" />
               Tambah
             </button>
           </div>
@@ -298,16 +309,16 @@ export function TripWorkspace({
       {/* Main Content with 2 Primary Tabs */}
       <main className="mx-auto max-w-lg px-4 pt-4">
         <Tabs defaultValue="patungan" className="w-full">
-          <TabsList className="sticky top-[106px] z-20 shadow-xs">
+          <TabsList className="sticky top-[112px] z-20">
             <TabsTrigger value="patungan">
-              <ReceiptText className="h-4 w-4" />
+              <ReceiptText className="h-4 w-4" aria-hidden="true" />
               Patungan
             </TabsTrigger>
             <TabsTrigger value="jadwal">
-              <CalendarRange className="h-4 w-4" />
+              <CalendarRange className="h-4 w-4" aria-hidden="true" />
               Jadwal
               {itinerary.length > 0 && (
-                <span className="rounded-full bg-teal-100 px-1.5 py-0.2 text-[10px] font-bold text-teal-800">
+                <span className="rounded-pill bg-accent-soft px-1.5 py-0.5 font-outlier text-[11px] font-medium text-ink">
                   {itinerary.length}
                 </span>
               )}
@@ -338,15 +349,15 @@ export function TripWorkspace({
       <Dialog open={addMemberOpen} onOpenChange={setAddMemberOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Tambah Anggota Grup</DialogTitle>
+            <DialogTitle>Tambah anggota grup</DialogTitle>
             <DialogDescription>
-              Anggota baru tidak perlu bikin akun — langsung bisa ikut dicatat di
+              Anggota baru tidak perlu akun, langsung bisa ikut dicatat di
               patungan.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleAddMember} className="space-y-4 p-5 pb-safe">
             <div className="space-y-1.5">
-              <Label htmlFor="new-member-name">Nama Anggota</Label>
+              <Label htmlFor="new-member-name">Nama anggota</Label>
               <Input
                 id="new-member-name"
                 placeholder="Nama teman (misal: Sinta)"
@@ -358,11 +369,11 @@ export function TripWorkspace({
 
             <div className="space-y-1.5">
               <Label htmlFor="new-member-payment">
-                Info Rekening / E-Wallet (Opsional)
+                Info rekening atau e-wallet (opsional)
               </Label>
               <Input
                 id="new-member-payment"
-                placeholder="Contoh: BCA 1234567890 a.n Sinta / GoPay 0812..."
+                placeholder="Contoh: BCA 1234567890 a.n Sinta"
                 value={newMemberPayment}
                 onChange={(e) => setNewMemberPayment(e.target.value)}
               />
@@ -372,7 +383,7 @@ export function TripWorkspace({
                     key={bank}
                     type="button"
                     onClick={() => applyQuickBank(bank, "new")}
-                    className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600 hover:border-teal-300 hover:text-teal-700 cursor-pointer"
+                    className="rounded-pill border border-rule bg-paper-2 px-2.5 py-0.5 text-xs font-medium text-ink-2 transition-colors hover:border-accent hover:text-ink cursor-pointer"
                   >
                     {bank}
                   </button>
@@ -387,13 +398,16 @@ export function TripWorkspace({
             >
               {isPendingMember ? (
                 <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Menyimpan...
+                  <Loader2
+                    className="h-4 w-4 motion-safe:animate-spin"
+                    aria-hidden="true"
+                  />
+                  Menyimpan…
                 </>
               ) : (
                 <>
-                  <UserPlus className="h-4 w-4" />
-                  Tambahkan ke Trip
+                  <UserPlus className="h-4 w-4" aria-hidden="true" />
+                  Tambahkan ke trip
                 </>
               )}
             </Button>
@@ -409,12 +423,15 @@ export function TripWorkspace({
         <DialogContent>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <CreditCard className="h-5 w-5 text-teal-600" />
-              Info Transfer — {editingPaymentMember?.display_name}
+              <CreditCard
+                className="h-5 w-5 text-accent"
+                aria-hidden="true"
+              />
+              Info transfer {editingPaymentMember?.display_name}
             </DialogTitle>
             <DialogDescription>
-              Nomor rekening atau e-wallet ini akan muncul di kartu
-              Auto-Settlement &amp; teks Salin Ringkasan ke WhatsApp.
+              Nomor rekening atau e-wallet ini muncul di kartu transfer dan teks
+              salin ke WhatsApp.
             </DialogDescription>
           </DialogHeader>
           <form
@@ -423,7 +440,7 @@ export function TripWorkspace({
           >
             <div className="space-y-2">
               <Label htmlFor="edit-payment-info">
-                Bank / E-Wallet &amp; Nomor
+                Bank atau e-wallet dan nomor
               </Label>
               <Input
                 id="edit-payment-info"
@@ -438,7 +455,7 @@ export function TripWorkspace({
                     key={bank}
                     type="button"
                     onClick={() => applyQuickBank(bank, "edit")}
-                    className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600 hover:border-teal-300 hover:text-teal-700 cursor-pointer"
+                    className="rounded-pill border border-rule bg-paper-2 px-2.5 py-0.5 text-xs font-medium text-ink-2 transition-colors hover:border-accent hover:text-ink cursor-pointer"
                   >
                     {bank}
                   </button>
@@ -452,9 +469,9 @@ export function TripWorkspace({
                   type="button"
                   variant="outline"
                   onClick={() => setPaymentDraft("")}
-                  className="shrink-0 text-slate-600"
+                  className="shrink-0"
                 >
-                  Hapus Info
+                  Kosongkan
                 </Button>
               )}
               <Button
@@ -464,13 +481,16 @@ export function TripWorkspace({
               >
                 {isSavingPayment ? (
                   <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Menyimpan...
+                    <Loader2
+                      className="h-4 w-4 motion-safe:animate-spin"
+                      aria-hidden="true"
+                    />
+                    Menyimpan…
                   </>
                 ) : (
                   <>
-                    <Check className="h-4 w-4" />
-                    Simpan Info Rekening
+                    <Check className="h-4 w-4" aria-hidden="true" />
+                    Simpan rekening
                   </>
                 )}
               </Button>

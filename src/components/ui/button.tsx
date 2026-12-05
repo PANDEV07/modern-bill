@@ -4,28 +4,26 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl text-sm font-semibold transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] cursor-pointer select-none",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-input text-sm font-medium focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer select-none",
   {
     variants: {
       variant: {
-        default:
-          "bg-primary text-primary-foreground shadow-sm hover:bg-teal-700",
+        default: "dose-btn-primary",
         destructive:
-          "bg-destructive text-destructive-foreground shadow-sm hover:bg-rose-700",
-        outline:
-          "border border-slate-200 bg-white text-slate-800 shadow-xs hover:bg-slate-50",
+          "bg-error text-accent-ink transition-opacity hover:opacity-90 active:translate-y-0.5",
+        outline: "dose-btn-secondary",
         secondary:
-          "bg-secondary text-secondary-foreground hover:bg-slate-200/80",
-        ghost: "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
-        link: "text-primary underline-offset-4 hover:underline",
-        whatsapp:
-          "bg-[#25D366] text-white shadow-sm hover:bg-[#1ebe5d]",
+          "bg-paper-3 text-ink border border-rule transition-colors hover:bg-accent-soft active:translate-y-0.5",
+        ghost:
+          "text-ink-2 transition-colors hover:bg-paper-3 hover:text-ink active:translate-y-0.5",
+        link: "text-accent underline-offset-4 hover:underline",
+        whatsapp: "dose-btn-primary",
       },
       size: {
         default: "h-11 px-4 py-2",
-        sm: "h-9 rounded-lg px-3 text-xs",
-        lg: "h-12 rounded-xl px-6 text-base",
-        icon: "h-10 w-10",
+        sm: "h-9 px-3 text-xs",
+        lg: "h-12 px-5 text-sm font-medium",
+        icon: "h-11 w-11",
       },
     },
     defaultVariants: {

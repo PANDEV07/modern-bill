@@ -11,7 +11,6 @@ import {
   PencilLine,
   Plus,
   ReceiptText,
-  Sparkles,
   Tag,
   Trash2,
   Users,
@@ -87,7 +86,6 @@ export function ScanExpenseModal({
   const [scanErrorMessage, setScanErrorMessage] = useState<string | null>(null);
   const [isSaving, startSaveTransition] = useTransition();
 
-  // Expense form state
   const [title, setTitle] = useState("");
   const [paidByMemberId, setPaidByMemberId] = useState(members[0]?.id ?? "");
   const [splitMode, setSplitMode] = useState<SplitMode>("by_item");
@@ -103,7 +101,6 @@ export function ScanExpenseModal({
   const [localPreview, setLocalPreview] = useState<string | null>(null);
   const [scannedByAI, setScannedByAI] = useState(false);
 
-  // Sync form state whenever modal opens for create vs edit
   useEffect(() => {
     if (!open) return;
 
@@ -111,6 +108,7 @@ export function ScanExpenseModal({
       setStep("confirm");
       setIsScanning(false);
       setScanStatusText("");
+      setScanErrorMessage(null);
       setTitle(editingExpense.title);
       setPaidByMemberId(editingExpense.paid_by_member_id);
       setSplitMode(editingExpense.split_mode);
@@ -173,17 +171,17 @@ export function ScanExpenseModal({
     setLocalPreview(previewUrl);
     setScanErrorMessage(null);
     setIsScanning(true);
-    setScanStatusText("Mengompres foto struk agar proses scan lebih cepat...");
+    setScanStatusText("Mengompres foto struk agar proses baca lebih cepat…");
 
     try {
       const compressed = await compressReceiptImage(file);
       if (compressed.wasCompressed) {
         setScanStatusText(
-          `Foto dikompres ${formatFileSize(compressed.originalSize)} → ${formatFileSize(compressed.compressedSize)} • AI Gemini membaca menu, diskon & pajak...`
+          `Foto dikompres dari ${formatFileSize(compressed.originalSize)} menjadi ${formatFileSize(compressed.compressedSize)}. Membaca menu, diskon, dan pajak…`
         );
       } else {
         setScanStatusText(
-          "AI Gemini sedang membaca menu, diskon, pajak & service charge..."
+          "AI sedang membaca menu, diskon, pajak, dan service charge…"
         );
       }
 
@@ -234,15 +232,13 @@ export function ScanExpenseModal({
         setItems([]);
       }
 
-      toast.success(
-        data.from_cache
-          ? "Struk ini sudah pernah dibaca — hasil dimuat instan (0 kuota AI)!"
-          : "Struk berhasil dibaca AI! Tinggal pilih siapa pesan apa."
-      );
+      if (data.from_cache) {
+        toast.success("Hasil dimuat instan dari cache (0 kuota AI).");
+      }
       setStep("confirm");
     } catch {
       const msg =
-        "Gagal mengirim foto struk. Cek koneksi internet atau lanjut pakai Input Manual.";
+        "Gagal mengirim foto struk. Cek koneksi internet atau lanjut pakai Input manual.";
       setScanErrorMessage(msg);
       toast.error(msg);
     } finally {
@@ -292,12 +288,11 @@ export function ScanExpenseModal({
           : allIds,
       },
     ]);
-    setDiscountAmount(25000); // Contoh promo / voucher
+    setDiscountAmount(25000);
     setTaxAmount(33500);
     setServiceAmount(16750);
     setScannedByAI(true);
     setStep("confirm");
-    toast.success("Contoh struk dimuat! Coba tap nama anggota di tiap menu.");
   }
 
   function handleStartManual() {
@@ -468,11 +463,6 @@ export function ScanExpenseModal({
         return;
       }
 
-      toast.success(
-        editingExpense
-          ? "Pengeluaran berhasil diperbarui!"
-          : "Pengeluaran berhasil disimpan & patungan terhitung!"
-      );
       onOpenChange(false);
       router.refresh();
     });
@@ -483,19 +473,19 @@ export function ScanExpenseModal({
       <DialogContent className="p-0">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <ReceiptText className="h-5 w-5 text-teal-600" />
+            <ReceiptText className="h-5 w-5 text-accent" aria-hidden="true" />
             {isEditing
-              ? "Edit Pengeluaran & Patungan"
+              ? "Edit pengeluaran"
               : step === "upload"
-                ? "Scan Struk / Tambah Pengeluaran"
-                : "Konfirmasi & Bagi Patungan"}
+                ? "Scan struk atau catat manual"
+                : "Konfirmasi dan bagi patungan"}
           </DialogTitle>
           <DialogDescription>
             {isEditing
-              ? "Ubah penalang, item, diskon, pajak, atau pemesan — saldo otomatis dihitung ulang."
+              ? "Ubah penalang, item, diskon, pajak, atau pemesan. Saldo dihitung ulang otomatis."
               : step === "upload"
-                ? "Foto struk otomatis dikompres & dibaca AI Gemini (menu, diskon, pajak, service)."
-                : "Tap anggota per menu — diskon, pajak & service otomatis dibagi proporsional."}
+                ? "Foto struk otomatis dikompres dan dibaca AI (menu, diskon, pajak, service)."
+                : "Tap anggota per menu. Diskon, pajak, dan service dibagi proporsional."}
           </DialogDescription>
         </DialogHeader>
 
@@ -518,24 +508,27 @@ export function ScanExpenseModal({
             />
 
             {isScanning ? (
-              <div className="flex flex-col items-center justify-center space-y-4 rounded-3xl border border-teal-200 bg-teal-50/50 px-6 py-10 text-center">
+              <div className="dose-tray flex flex-col items-center justify-center space-y-4 px-6 py-10 text-center">
                 {localPreview && (
                   <img
                     src={localPreview}
                     alt="Preview struk"
-                    className="h-32 w-24 rounded-xl border border-teal-200 object-cover shadow-sm"
+                    className="h-32 w-24 rounded-input border border-rule object-cover"
                   />
                 )}
-                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-teal-600 text-white shadow-md">
-                  <Loader2 className="h-6 w-6 animate-spin" />
+                <div className="flex h-11 w-11 items-center justify-center rounded-card bg-accent text-accent-ink">
+                  <Loader2
+                    className="h-5 w-5 motion-safe:animate-spin"
+                    aria-hidden="true"
+                  />
                 </div>
                 <div className="space-y-1">
-                  <p className="text-sm font-bold text-slate-900">
-                    Memproses Foto Struk...
+                  <p className="text-sm font-medium text-ink">
+                    Memproses foto struk…
                   </p>
-                  <p className="text-xs text-slate-600">
+                  <p className="text-xs text-muted">
                     {scanStatusText ||
-                      "AI Gemini sedang mengekstrak daftar menu, diskon, pajak & service."}
+                      "AI sedang membaca daftar menu, diskon, pajak, dan service."}
                   </p>
                 </div>
               </div>
@@ -545,78 +538,81 @@ export function ScanExpenseModal({
                   <button
                     type="button"
                     onClick={() => cameraInputRef.current?.click()}
-                    className="flex flex-col items-center justify-center gap-2.5 rounded-2xl border-2 border-dashed border-teal-300 bg-teal-50/60 px-4 py-6 text-center transition-all hover:border-teal-500 hover:bg-teal-50 active:scale-[0.98] cursor-pointer"
+                    className="dose-btn-secondary flex flex-col items-center justify-center gap-2 whitespace-nowrap rounded-card px-4 py-6 text-center cursor-pointer"
                   >
-                    <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-teal-600 text-white shadow-sm">
-                      <Camera className="h-6 w-6" />
-                    </div>
-                    <div>
-                      <p className="text-sm font-bold text-slate-900">
-                        Foto Kamera
-                      </p>
-                      <p className="text-[11px] text-slate-500">
-                        Auto-kompres cepat
-                      </p>
-                    </div>
+                    <Camera
+                      className="h-6 w-6 text-accent"
+                      aria-hidden="true"
+                    />
+                    <span className="text-sm font-medium text-ink">
+                      Foto kamera
+                    </span>
+                    <span className="text-xs text-muted">
+                      Auto-kompres cepat
+                    </span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => galleryInputRef.current?.click()}
-                    className="flex flex-col items-center justify-center gap-2.5 rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 px-4 py-6 text-center transition-all hover:border-teal-400 hover:bg-teal-50/30 active:scale-[0.98] cursor-pointer"
+                    className="dose-btn-secondary flex flex-col items-center justify-center gap-2 whitespace-nowrap rounded-card px-4 py-6 text-center cursor-pointer"
                   >
-                    <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-800 text-white shadow-sm">
-                      <ImageIcon className="h-6 w-6" />
-                    </div>
-                    <div>
-                      <p className="text-sm font-bold text-slate-900">
-                        Pilih Galeri
-                      </p>
-                      <p className="text-[11px] text-slate-500">
-                        JPG, PNG, WEBP
-                      </p>
-                    </div>
+                    <ImageIcon
+                      className="h-6 w-6 text-ink"
+                      aria-hidden="true"
+                    />
+                    <span className="text-sm font-medium text-ink">
+                      Pilih galeri
+                    </span>
+                    <span className="text-xs text-muted">JPG, PNG, WEBP</span>
                   </button>
                 </div>
 
                 {scanErrorMessage && (
-                  <div className="space-y-2.5 rounded-2xl border border-rose-200 bg-rose-50/80 p-3.5 text-xs text-rose-900">
+                  <div className="dose-notice-error space-y-2.5 rounded-card p-3.5 text-xs">
                     <div className="flex items-start gap-2">
-                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
-                      <p className="leading-relaxed">{scanErrorMessage}</p>
+                      <AlertCircle
+                        className="mt-0.5 h-4 w-4 shrink-0 text-error"
+                        aria-hidden="true"
+                      />
+                      <p className="leading-relaxed text-ink">
+                        {scanErrorMessage}
+                      </p>
                     </div>
                     <Button
                       type="button"
                       size="sm"
                       variant="outline"
                       onClick={handleStartManual}
-                      className="w-full border-rose-200 bg-white text-rose-700 hover:bg-rose-50"
+                      className="w-full"
                     >
-                      <PencilLine className="h-3.5 w-3.5" />
-                      Lanjut Catat Manual (Tanpa Kuota AI)
+                      <PencilLine className="h-3.5 w-3.5" aria-hidden="true" />
+                      Lanjut catat manual
                     </Button>
                   </div>
                 )}
 
                 {!geminiConfigured && (
-                  <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
-                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                  <div className="dose-notice-warn flex items-start gap-2 rounded-card px-3.5 py-2.5 text-xs">
+                    <AlertCircle
+                      className="mt-0.5 h-4 w-4 shrink-0 text-ink-2"
+                      aria-hidden="true"
+                    />
                     <span>
-                      <strong>GEMINI_API_KEY</strong> belum diisi di{" "}
-                      <code>.env.local</code>. Coba fitur split-bill per item &amp;
-                      pajak proporsional dengan tombol contoh struk di bawah!
+                      <code className="font-outlier">GEMINI_API_KEY</code> belum
+                      diisi di <code className="font-outlier">.env.local</code>.
+                      Anda tetap bisa mencoba tombol contoh struk atau input
+                      manual di bawah.
                     </span>
                   </div>
                 )}
 
                 <div className="relative py-1">
                   <div className="absolute inset-0 flex items-center">
-                    <span className="w-full border-t border-slate-200" />
+                    <span className="w-full border-t border-rule" />
                   </div>
-                  <div className="relative flex justify-center text-xs uppercase">
-                    <span className="bg-white px-3 font-semibold text-slate-400">
-                      atau
-                    </span>
+                  <div className="relative flex justify-center text-xs">
+                    <span className="bg-paper px-3 text-muted">atau</span>
                   </div>
                 </div>
 
@@ -627,8 +623,8 @@ export function ScanExpenseModal({
                     onClick={handleStartManual}
                     className="w-full"
                   >
-                    <PencilLine className="h-4 w-4 text-slate-600" />
-                    Input Manual
+                    <PencilLine className="h-4 w-4" aria-hidden="true" />
+                    Input manual
                   </Button>
                   <Button
                     type="button"
@@ -636,8 +632,8 @@ export function ScanExpenseModal({
                     onClick={handleLoadSampleReceipt}
                     className="w-full"
                   >
-                    <Wand2 className="h-4 w-4 text-amber-600" />
-                    Coba Contoh Struk
+                    <Wand2 className="h-4 w-4" aria-hidden="true" />
+                    Coba contoh struk
                   </Button>
                 </div>
               </>
@@ -647,29 +643,29 @@ export function ScanExpenseModal({
           /* STEP 2: Confirmation / Edit & Split */
           <>
             <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4">
-              {/* AI / Receipt Banner */}
               {(scannedByAI || localPreview) && (
-                <div className="flex items-center justify-between gap-3 rounded-2xl border border-teal-200 bg-teal-50/60 p-3">
+                <div className="flex items-center justify-between gap-3 rounded-card border border-rule bg-paper-2 p-3">
                   <div className="flex items-center gap-2.5">
                     {localPreview ? (
                       <img
                         src={localPreview}
                         alt="Struk"
-                        className="h-11 w-9 rounded-lg border border-teal-200 object-cover"
+                        className="h-11 w-9 rounded-input border border-rule object-cover"
                       />
                     ) : (
-                      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-600 text-white">
-                        <Sparkles className="h-5 w-5" />
-                      </div>
+                      <ReceiptText
+                        className="h-5 w-5 text-accent"
+                        aria-hidden="true"
+                      />
                     )}
                     <div>
-                      <p className="text-xs font-bold text-teal-900">
+                      <p className="text-xs font-medium text-ink">
                         {isEditing
-                          ? "Foto Struk Terlampir"
-                          : "Hasil Ekstrak Struk Siap Dicek"}
+                          ? "Foto struk terlampir"
+                          : "Hasil ekstrak struk siap dicek"}
                       </p>
-                      <p className="text-[11px] text-teal-700">
-                        Semua angka tetap bisa Anda edit bila ada yang kurang tepat.
+                      <p className="text-xs text-muted">
+                        Semua angka tetap bisa diedit bila kurang tepat.
                       </p>
                     </div>
                   </div>
@@ -679,9 +675,9 @@ export function ScanExpenseModal({
                       variant="ghost"
                       size="sm"
                       onClick={() => setStep("upload")}
-                      className="shrink-0 text-teal-700"
+                      className="shrink-0"
                     >
-                      Scan Ulang
+                      Scan ulang
                     </Button>
                   )}
                 </div>
@@ -689,7 +685,7 @@ export function ScanExpenseModal({
 
               {/* Title */}
               <div className="space-y-1.5">
-                <Label htmlFor="exp-title">Nama Tempat / Pengeluaran</Label>
+                <Label htmlFor="exp-title">Nama tempat atau pengeluaran</Label>
                 <Input
                   id="exp-title"
                   placeholder="Contoh: Makan Malam Jimbaran / Sewa Mobil"
@@ -700,7 +696,7 @@ export function ScanExpenseModal({
 
               {/* Paid By */}
               <div className="space-y-2">
-                <Label>Siapa yang Menalangi (Bayar Dulu)?</Label>
+                <Label>Siapa yang menalangi?</Label>
                 <div className="flex flex-wrap gap-2">
                   {members.map((member, idx) => {
                     const selected = paidByMemberId === member.id;
@@ -710,24 +706,26 @@ export function ScanExpenseModal({
                         type="button"
                         onClick={() => setPaidByMemberId(member.id)}
                         className={cn(
-                          "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer",
+                          "inline-flex items-center gap-1.5 whitespace-nowrap rounded-pill border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
                           selected
-                            ? "border-teal-600 bg-teal-600 text-white shadow-xs"
-                            : "border-slate-200 bg-white text-slate-700 hover:border-teal-300"
+                            ? "border-accent-deep bg-accent text-accent-ink"
+                            : "border-rule bg-paper text-ink-2 hover:bg-paper-2"
                         )}
                       >
                         <span
                           className={cn(
-                            "flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold",
+                            "flex h-5 w-5 items-center justify-center rounded-pill font-outlier text-[10px] font-medium",
                             selected
-                              ? "bg-white/20 text-white"
+                              ? "bg-accent-deep text-accent-ink"
                               : getMemberColor(idx)
                           )}
                         >
                           {getInitials(member.display_name)}
                         </span>
                         {member.display_name}
-                        {selected && <Check className="h-3.5 w-3.5" />}
+                        {selected && (
+                          <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                        )}
                       </button>
                     );
                   })}
@@ -736,8 +734,8 @@ export function ScanExpenseModal({
 
               {/* Split Mode Toggle */}
               <div className="space-y-2">
-                <Label>Mode Pembagian</Label>
-                <div className="grid grid-cols-2 gap-2 rounded-2xl bg-slate-100 p-1">
+                <Label>Mode pembagian</Label>
+                <div className="grid grid-cols-2 gap-1.5 rounded-card border border-rule bg-paper-3 p-1">
                   <button
                     type="button"
                     onClick={() => {
@@ -747,25 +745,25 @@ export function ScanExpenseModal({
                       }
                     }}
                     className={cn(
-                      "rounded-xl px-3 py-2.5 text-xs font-bold transition-all cursor-pointer",
+                      "whitespace-nowrap rounded-input px-3 py-2 text-xs font-medium transition-colors cursor-pointer",
                       splitMode === "by_item"
-                        ? "bg-white text-teal-700 shadow-xs"
-                        : "text-slate-600 hover:text-slate-900"
+                        ? "bg-paper text-ink shadow-xs"
+                        : "text-ink-2 hover:text-ink"
                     )}
                   >
-                    Per Item (Sesuai Pesanan)
+                    Per item
                   </button>
                   <button
                     type="button"
                     onClick={() => setSplitMode("equal")}
                     className={cn(
-                      "rounded-xl px-3 py-2.5 text-xs font-bold transition-all cursor-pointer",
+                      "whitespace-nowrap rounded-input px-3 py-2 text-xs font-medium transition-colors cursor-pointer",
                       splitMode === "equal"
-                        ? "bg-white text-teal-700 shadow-xs"
-                        : "text-slate-600 hover:text-slate-900"
+                        ? "bg-paper text-ink shadow-xs"
+                        : "text-ink-2 hover:text-ink"
                     )}
                   >
-                    Bagi Rata
+                    Bagi rata
                   </button>
                 </div>
               </div>
@@ -774,7 +772,7 @@ export function ScanExpenseModal({
               {splitMode === "by_item" ? (
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
-                    <Label>Daftar Menu &amp; Pemesan ({items.length})</Label>
+                    <Label>Daftar menu dan pemesan ({items.length})</Label>
                     <Button
                       type="button"
                       variant="outline"
@@ -783,8 +781,8 @@ export function ScanExpenseModal({
                         setItems((prev) => [...prev, createEmptyItem([])])
                       }
                     >
-                      <Plus className="h-3.5 w-3.5" />
-                      Tambah Item
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      Tambah item
                     </Button>
                   </div>
 
@@ -801,15 +799,15 @@ export function ScanExpenseModal({
                       <div
                         key={item.id}
                         className={cn(
-                          "space-y-2.5 rounded-2xl border p-3.5 transition-colors",
+                          "space-y-2.5 rounded-card border p-3.5",
                           unassigned
-                            ? "border-amber-300 bg-amber-50/40"
-                            : "border-slate-200 bg-white"
+                            ? "border-muted bg-paper-2"
+                            : "border-rule bg-paper"
                         )}
                       >
                         <div className="flex items-start gap-2">
                           <Input
-                            placeholder="Nama menu / item"
+                            placeholder="Nama menu atau item"
                             value={item.item_name}
                             onChange={(e) =>
                               updateItemField(
@@ -818,21 +816,21 @@ export function ScanExpenseModal({
                                 e.target.value
                               )
                             }
-                            className="h-9 flex-1 text-sm font-medium"
+                            className="h-9 flex-1 text-sm"
                           />
                           <button
                             type="button"
                             onClick={() => removeItem(item.id)}
-                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-input text-muted transition-colors hover:bg-paper-3 hover:text-error cursor-pointer"
                             aria-label="Hapus item"
                           >
-                            <Trash2 className="h-4 w-4" />
+                            <Trash2 className="h-4 w-4" aria-hidden="true" />
                           </button>
                         </div>
 
                         <div className="grid grid-cols-12 items-center gap-2">
                           <div className="col-span-3">
-                            <span className="mb-0.5 block text-[10px] font-semibold text-slate-500">
+                            <span className="mb-0.5 block text-xs text-muted">
                               Qty
                             </span>
                             <Input
@@ -846,12 +844,12 @@ export function ScanExpenseModal({
                                   e.target.value
                                 )
                               }
-                              className="h-9 px-2.5 text-center tabular-nums"
+                              className="h-9 px-2.5 text-center font-outlier tabular-nums"
                             />
                           </div>
                           <div className="col-span-5">
-                            <span className="mb-0.5 block text-[10px] font-semibold text-slate-500">
-                              Harga Satuan (Rp)
+                            <span className="mb-0.5 block text-xs text-muted">
+                              Harga satuan (Rp)
                             </span>
                             <Input
                               type="number"
@@ -865,33 +863,41 @@ export function ScanExpenseModal({
                                   e.target.value
                                 )
                               }
-                              className="h-9 px-2.5 tabular-nums"
+                              className="h-9 px-2.5 font-outlier tabular-nums"
                               placeholder="0"
                             />
                           </div>
                           <div className="col-span-4 text-right">
-                            <span className="mb-0.5 block text-[10px] font-semibold text-slate-500">
+                            <span className="mb-0.5 block text-xs text-muted">
                               Subtotal
                             </span>
-                            <p className="py-1.5 text-sm font-bold text-slate-900 tabular-nums">
+                            <p className="py-1.5 font-outlier text-sm font-medium text-ink tabular-nums">
                               {formatIDR(lineTotal)}
                             </p>
                           </div>
                         </div>
 
-                        <div className="space-y-1.5 border-t border-slate-100 pt-2">
-                          <div className="flex items-center justify-between">
-                            <span className="text-[11px] font-semibold text-slate-500">
-                              {unassigned
-                                ? "⚠️ Tap siapa yang pesan item ini:"
-                                : `Dipesan oleh (${item.assigned_member_ids.length} org):`}
+                        <div className="space-y-1.5 border-t border-dashed border-rule pt-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1 text-xs text-muted">
+                              {unassigned ? (
+                                <>
+                                  <AlertCircle
+                                    className="h-3.5 w-3.5 text-ink-2"
+                                    aria-hidden="true"
+                                  />
+                                  Pilih siapa yang pesan item ini
+                                </>
+                              ) : (
+                                `Dipesan (${item.assigned_member_ids.length} orang)`
+                              )}
                             </span>
                             <button
                               type="button"
                               onClick={() => toggleAllMembersForItem(item.id)}
-                              className="text-[11px] font-bold text-teal-600 hover:underline cursor-pointer"
+                              className="whitespace-nowrap text-xs font-medium text-accent hover:underline cursor-pointer"
                             >
-                              {allSelected ? "Kosongkan" : "Pilih Semua"}
+                              {allSelected ? "Kosongkan" : "Pilih semua"}
                             </button>
                           </div>
                           <div className="flex flex-wrap gap-1.5">
@@ -907,13 +913,18 @@ export function ScanExpenseModal({
                                     toggleItemMember(item.id, member.id)
                                   }
                                   className={cn(
-                                    "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold transition-all active:scale-95 cursor-pointer",
+                                    "inline-flex items-center gap-1 whitespace-nowrap rounded-pill border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer",
                                     active
-                                      ? "border-teal-600 bg-teal-600 text-white"
-                                      : "border-slate-200 bg-slate-50 text-slate-600 hover:border-teal-300"
+                                      ? "border-accent bg-accent-soft text-ink"
+                                      : "border-rule bg-paper-2 text-ink-2 hover:border-accent"
                                   )}
                                 >
-                                  {active && <Check className="h-3 w-3" />}
+                                  {active && (
+                                    <Check
+                                      className="h-3 w-3 text-accent-deep"
+                                      aria-hidden="true"
+                                    />
+                                  )}
                                   {member.display_name}
                                 </button>
                               );
@@ -930,7 +941,7 @@ export function ScanExpenseModal({
                   {items.length === 0 ? (
                     <div className="space-y-1.5">
                       <Label htmlFor="manual-subtotal">
-                        Subtotal / Nominal Pengeluaran (Rp)
+                        Subtotal pengeluaran (Rp)
                       </Label>
                       <Input
                         id="manual-subtotal"
@@ -944,16 +955,16 @@ export function ScanExpenseModal({
                             Math.max(0, Number(e.target.value) || 0)
                           )
                         }
-                        className="text-base font-bold tabular-nums"
+                        className="font-outlier text-base font-medium tabular-nums"
                       />
                     </div>
                   ) : (
-                    <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600">
+                    <div className="flex items-center justify-between rounded-card border border-rule bg-paper-2 px-3.5 py-2.5 text-xs text-ink-2">
                       <span>
-                        Subtotal dari {items.length} item struk:{" "}
-                        <strong className="text-slate-900 tabular-nums">
+                        Subtotal dari {items.length} item:{" "}
+                        <span className="font-outlier font-medium text-ink tabular-nums">
                           {formatIDR(calculation.subtotal)}
-                        </strong>
+                        </span>
                       </span>
                       <button
                         type="button"
@@ -961,9 +972,9 @@ export function ScanExpenseModal({
                           setManualSubtotal(calculation.subtotal);
                           setItems([]);
                         }}
-                        className="text-[11px] font-bold text-teal-600 hover:underline cursor-pointer"
+                        className="whitespace-nowrap text-xs font-medium text-accent hover:underline cursor-pointer"
                       >
-                        Ubah Nominal
+                        Ubah nominal
                       </button>
                     </div>
                   )}
@@ -971,17 +982,20 @@ export function ScanExpenseModal({
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
                       <Label className="flex items-center gap-1.5">
-                        <Users className="h-3.5 w-3.5 text-teal-600" />
-                        Ikut Patungan ({equalMemberIds.length}/{members.length})
+                        <Users
+                          className="h-3.5 w-3.5 text-accent"
+                          aria-hidden="true"
+                        />
+                        Ikut patungan ({equalMemberIds.length}/{members.length})
                       </Label>
                       <button
                         type="button"
                         onClick={() =>
                           setEqualMemberIds(members.map((m) => m.id))
                         }
-                        className="text-xs font-bold text-teal-600 hover:underline cursor-pointer"
+                        className="whitespace-nowrap text-xs font-medium text-accent hover:underline cursor-pointer"
                       >
-                        Pilih Semua
+                        Pilih semua
                       </button>
                     </div>
                     <div className="flex flex-wrap gap-2">
@@ -993,13 +1007,18 @@ export function ScanExpenseModal({
                             type="button"
                             onClick={() => toggleEqualMember(member.id)}
                             className={cn(
-                              "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer",
+                              "inline-flex items-center gap-1.5 whitespace-nowrap rounded-pill border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
                               active
-                                ? "border-teal-600 bg-teal-600 text-white"
-                                : "border-slate-200 bg-white text-slate-600"
+                                ? "border-accent bg-accent-soft text-ink"
+                                : "border-rule bg-paper text-ink-2"
                             )}
                           >
-                            {active && <Check className="h-3.5 w-3.5" />}
+                            {active && (
+                              <Check
+                                className="h-3.5 w-3.5 text-accent-deep"
+                                aria-hidden="true"
+                              />
+                            )}
                             {member.display_name}
                           </button>
                         );
@@ -1010,14 +1029,14 @@ export function ScanExpenseModal({
               )}
 
               {/* Discount, Tax & Service Charge */}
-              <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5">
+              <div className="dose-tray space-y-3 p-3.5">
                 <div className="space-y-1">
                   <Label
                     htmlFor="exp-discount"
-                    className="flex items-center gap-1 text-emerald-700"
+                    className="flex items-center gap-1 text-accent-deep"
                   >
-                    <Tag className="h-3 w-3" />
-                    Diskon / Voucher / Promo (Rp)
+                    <Tag className="h-3 w-3" aria-hidden="true" />
+                    Diskon / voucher / promo (Rp)
                   </Label>
                   <Input
                     id="exp-discount"
@@ -1028,8 +1047,8 @@ export function ScanExpenseModal({
                     onChange={(e) =>
                       setDiscountAmount(Math.max(0, Number(e.target.value) || 0))
                     }
-                    placeholder="0 (jika ada potongan)"
-                    className="h-10 bg-white tabular-nums"
+                    placeholder="0"
+                    className="h-10 font-outlier tabular-nums"
                   />
                 </div>
 
@@ -1046,11 +1065,11 @@ export function ScanExpenseModal({
                         setTaxAmount(Math.max(0, Number(e.target.value) || 0))
                       }
                       placeholder="0"
-                      className="h-10 bg-white tabular-nums"
+                      className="h-10 font-outlier tabular-nums"
                     />
                   </div>
                   <div className="space-y-1">
-                    <Label htmlFor="exp-service">Service Charge (Rp)</Label>
+                    <Label htmlFor="exp-service">Service charge (Rp)</Label>
                     <Input
                       id="exp-service"
                       type="number"
@@ -1063,32 +1082,31 @@ export function ScanExpenseModal({
                         )
                       }
                       placeholder="0"
-                      className="h-10 bg-white tabular-nums"
+                      className="h-10 font-outlier tabular-nums"
                     />
                   </div>
                 </div>
-                <p className="text-[11px] text-slate-500">
-                  Diskon, pajak &amp; service otomatis dibagi{" "}
-                  <strong>proporsional</strong> mengikuti nominal pesanan
-                  masing-masing.
+                <p className="text-xs text-muted">
+                  Diskon, pajak, dan service dibagi proporsional mengikuti
+                  nominal pesanan masing-masing.
                 </p>
               </div>
 
               {/* Live Breakdown Preview */}
-              <div className="space-y-2 rounded-2xl border border-teal-200/80 bg-teal-50/40 p-3.5">
-                <div className="flex items-center justify-between border-b border-teal-200/60 pb-2">
-                  <span className="text-xs font-bold text-teal-900">
-                    Pratinjau Patungan
+              <div className="space-y-2 rounded-card border border-dashed border-rule bg-paper-2 p-3.5">
+                <div className="flex items-center justify-between border-b border-dashed border-rule pb-2">
+                  <span className="text-xs font-medium text-ink">
+                    Pratinjau patungan
                   </span>
-                  <Badge variant="default" className="tabular-nums">
-                    Total {formatIDR(calculation.grandTotal)}
+                  <Badge variant="default" className="font-outlier tabular-nums">
+                    {formatIDR(calculation.grandTotal)}
                   </Badge>
                 </div>
 
                 {calculation.breakdowns.length === 0 ? (
-                  <p className="py-2 text-center text-xs text-slate-500">
+                  <p className="py-2 text-center text-xs text-muted">
                     {splitMode === "by_item"
-                      ? "Tap nama anggota pada tiap item untuk melihat rincian patungan."
+                      ? "Tap nama anggota pada tiap item untuk melihat rincian."
                       : "Masukkan nominal dan pilih anggota yang ikut patungan."}
                   </p>
                 ) : (
@@ -1101,23 +1119,20 @@ export function ScanExpenseModal({
                           className="flex items-center justify-between gap-2 text-xs"
                         >
                           <div className="min-w-0">
-                            <span className="font-bold text-slate-900">
+                            <span className="font-medium text-ink">
                               {b.displayName}
                             </span>
                             {(b.discountShare > 0 || extra > 0) && (
-                              <span className="ml-1.5 text-[11px] text-slate-500 tabular-nums">
+                              <span className="ml-1.5 font-outlier text-[11px] text-muted tabular-nums">
                                 ({formatIDR(b.itemsSubtotal)}
                                 {b.discountShare > 0
-                                  ? ` - disc ${formatIDR(b.discountShare)}`
+                                  ? ` - ${formatIDR(b.discountShare)}`
                                   : ""}
-                                {extra > 0
-                                  ? ` + pjk/srv ${formatIDR(extra)}`
-                                  : ""}
-                                )
+                                {extra > 0 ? ` + ${formatIDR(extra)}` : ""})
                               </span>
                             )}
                           </div>
-                          <span className="shrink-0 font-extrabold text-teal-800 tabular-nums">
+                          <span className="shrink-0 font-outlier font-medium text-ink tabular-nums">
                             {formatIDR(b.totalOwed)}
                           </span>
                         </div>
@@ -1129,27 +1144,28 @@ export function ScanExpenseModal({
             </div>
 
             {/* Sticky Bottom Bar */}
-            <div className="border-t border-slate-200 bg-white px-5 py-3.5 pb-safe">
+            <div className="border-t border-rule bg-paper px-5 py-3.5 pb-safe">
               <Button
                 type="button"
                 size="lg"
-                className="w-full shadow-md shadow-teal-600/20"
+                className="w-full"
                 disabled={isSaving}
                 onClick={handleSave}
               >
                 {isSaving ? (
                   <>
-                    <Loader2 className="h-5 w-5 animate-spin" />
-                    {isEditing
-                      ? "Menyimpan Perubahan..."
-                      : "Menyimpan Pengeluaran..."}
+                    <Loader2
+                      className="h-4 w-4 motion-safe:animate-spin"
+                      aria-hidden="true"
+                    />
+                    {isEditing ? "Menyimpan perubahan…" : "Menyimpan…"}
                   </>
                 ) : (
                   <>
-                    <Check className="h-5 w-5" />
+                    <Check className="h-4 w-4" aria-hidden="true" />
                     {isEditing
-                      ? `Simpan Perubahan (${formatIDR(calculation.grandTotal)})`
-                      : `Simpan Pengeluaran (${formatIDR(calculation.grandTotal)})`}
+                      ? `Simpan perubahan (${formatIDR(calculation.grandTotal)})`
+                      : `Simpan (${formatIDR(calculation.grandTotal)})`}
                   </>
                 )}
               </Button>

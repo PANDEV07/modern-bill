@@ -26,6 +26,10 @@ yarn-error.log*
 # local demo storage
 /.local-data/
 
+# Hallmark skill & local run artifacts
+/.hallmark/
+/.agents/
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts

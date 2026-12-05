@@ -1,4 +1,3 @@
-import { Sparkles, ReceiptText, CalendarRange, Share2 } from "lucide-react";
 import { CreateTripForm } from "@/components/create-trip-form";
 import { isBlobConfigured } from "@/lib/blob";
 import { isDatabaseConfigured } from "@/lib/db";
@@ -10,77 +9,56 @@ export default function HomePage() {
   const geminiReady = isGeminiConfigured();
 
   return (
-    <main className="min-h-dvh bg-gradient-to-b from-teal-50/80 via-slate-50 to-slate-50 px-4 pb-12 pt-6 sm:pt-10">
+    <main className="min-h-dvh bg-paper px-4 pb-12 pt-5 sm:pt-8">
       <div className="mx-auto w-full max-w-lg space-y-6">
-        {/* Compact Brand & Hero */}
-        <header className="space-y-3 text-center">
-          <div className="inline-flex items-center gap-2 rounded-full border border-teal-200 bg-white px-3.5 py-1.5 text-xs font-bold text-teal-700 shadow-xs">
-            <Sparkles className="h-3.5 w-3.5 text-amber-500" />
-            <span>BagiJalan • AI Split-Bill & Smart Itinerary</span>
+        {/* Clean wordmark top bar */}
+        <header className="space-y-4">
+          <div className="flex items-center justify-between border-b border-rule pb-3">
+            <span className="font-display text-lg font-bold tracking-tight text-ink">
+              BagiJalan
+            </span>
+            <span className="text-xs font-medium text-muted">
+              Tanpa akun, gratis
+            </span>
           </div>
 
-          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
-            Liburan Grup Tanpa Ribet{" "}
-            <span className="text-teal-600">Hitung Patungan</span>
-          </h1>
-
-          <p className="mx-auto max-w-md text-sm leading-relaxed text-slate-600">
-            Foto struk makan, AI otomatis baca menu & pajak proporsional. Tanpa
-            login — cukup bagikan link ke grup WhatsApp.
-          </p>
-
-          <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-xs font-medium text-slate-700 ring-1 ring-slate-200/80">
-              <ReceiptText className="h-3.5 w-3.5 text-teal-600" />
-              Scan Struk AI
-            </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-xs font-medium text-slate-700 ring-1 ring-slate-200/80">
-              <Share2 className="h-3.5 w-3.5 text-emerald-600" />
-              Ringkasan WA
-            </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-xs font-medium text-slate-700 ring-1 ring-slate-200/80">
-              <CalendarRange className="h-3.5 w-3.5 text-amber-500" />
-              Smart Itinerary
-            </span>
+          <div className="space-y-2">
+            <h1 className="font-display text-display font-bold tracking-tight text-ink">
+              Patungan struk dan jadwal liburan grup.
+            </h1>
+            <p className="lead text-sm text-ink-2">
+              Foto struk makan, AI baca menu, diskon, dan pajak secara
+              proporsional. Cukup bagikan tautan ke grup WhatsApp.
+            </p>
           </div>
         </header>
 
-        {/* Main Form */}
+        {/* Main Create Trip Workbench */}
         <CreateTripForm />
 
-        {/* Subtle Environment Hint (only shown when keys are not configured yet) */}
+        {/* Environment status note (only when local env keys are missing) */}
         {(!dbReady || !blobReady || !geminiReady) && (
-          <div className="rounded-2xl border border-amber-200/80 bg-amber-50/70 px-4 py-3 text-xs leading-relaxed text-amber-900">
-            <p className="font-semibold">Status Koneksi Lingkungan:</p>
-            <ul className="mt-1 list-disc space-y-0.5 pl-4 text-amber-800">
+          <div className="dose-notice-warn rounded-card px-4 py-3 text-xs leading-relaxed">
+            <p className="font-medium text-ink">Status koneksi lokal</p>
+            <ul className="mt-1.5 list-disc space-y-1 pl-4 text-ink-2">
               {!dbReady && (
                 <li>
-                  <strong>Database (Neon Postgres):</strong> Mode penyimpanan
-                  lokal aktif. Isi{" "}
-                  <code className="rounded bg-amber-100 px-1">DATABASE_URL</code>{" "}
-                  di <code className="rounded bg-amber-100 px-1">.env.local</code>{" "}
-                  lalu jalankan{" "}
-                  <code className="rounded bg-amber-100 px-1">
-                    npm run db:migrate
-                  </code>
-                  .
+                  Database lokal aktif. Isi{" "}
+                  <code className="font-outlier">DATABASE_URL</code> di{" "}
+                  <code className="font-outlier">.env.local</code> lalu jalankan{" "}
+                  <code className="font-outlier">npm run db:migrate</code>.
                 </li>
               )}
               {!blobReady && (
                 <li>
-                  <strong>Storage Foto (Vercel Blob):</strong> Isi{" "}
-                  <code className="rounded bg-amber-100 px-1">
-                    BLOB_READ_WRITE_TOKEN
-                  </code>{" "}
-                  untuk menyimpan foto struk ke cloud.
+                  Isi <code className="font-outlier">BLOB_READ_WRITE_TOKEN</code>{" "}
+                  untuk menyimpan foto struk ke Vercel Blob.
                 </li>
               )}
               {!geminiReady && (
                 <li>
-                  <strong>Gemini AI:</strong> Isi{" "}
-                  <code className="rounded bg-amber-100 px-1">GEMINI_API_KEY</code>{" "}
-                  di <code className="rounded bg-amber-100 px-1">.env.local</code>{" "}
-                  untuk Scan Struk &amp; Smart Itinerary AI.
+                  Isi <code className="font-outlier">GEMINI_API_KEY</code> untuk
+                  mengaktifkan Scan Struk dan Smart Itinerary AI.
                 </li>
               )}
             </ul>
