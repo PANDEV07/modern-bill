@@ -15,7 +15,7 @@ export default function HomePage() {
         <header className="space-y-4">
           <div className="flex items-center justify-between border-b border-rule pb-3">
             <span className="font-display text-lg font-bold tracking-tight text-ink">
-              BagiJalan
+              ModernBill
             </span>
             <span className="text-xs font-medium text-muted">
               Tanpa akun, gratis

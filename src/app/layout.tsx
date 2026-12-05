@@ -3,7 +3,7 @@ import { Toaster } from "sonner";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "BagiJalan: Patungan Struk AI dan Jadwal Liburan Grup",
+  title: "ModernBill: Patungan Struk AI dan Jadwal Liburan Grup",
   description:
     "Scan foto struk pakai AI, hitung patungan plus pajak dan diskon proporsional otomatis, salin ringkasan ke WhatsApp, dan susun jadwal liburan harian.",
 };

@@ -1,4 +1,4 @@
-# BagiJalan — Smart Itinerary & AI Split-Bill untuk Liburan Grup
+# ModernBill — Smart Itinerary & AI Split-Bill untuk Liburan Grup
 
 Aplikasi web **mobile-first** untuk liburan grup tanpa perlu bikin akun/login. Cukup buat trip, bagikan link undangan ke WhatsApp, foto struk makan dengan **Gemini AI**, dan biarkan sistem menghitung patungan + pajak proporsional serta instruksi transfer paling ringkas.
 
